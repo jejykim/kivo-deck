@@ -114,6 +114,29 @@ export interface Settings {
   saverMinutes: number; // 0 = off
   autoSwitch: boolean; // switch pages by the app in front
   obs: { host: string; port: number; password: string };
+  screen?: ScreenLayout;   // missing in stores saved before it existed
+}
+
+// What of the screen shows through the keys: the rubber under the acrylic hides the outer edge and
+// the strips between keys. Key pictures are drawn only inside these rects (render.ts keyRect).
+export interface ScreenLayout {
+  top: number; bottom: number; left: number; right: number;   // outer margins, px
+  gapX: number; gapY: number;                                  // between keys, px
+  adj: { dx: number; dy: number; dw: number; dh: number }[];   // per key fine tuning, px
+  pressWidth: number;                                          // pressed key border on the board, 0 = none
+  pressColor: string;                                          // "#rrggbb"
+}
+
+export function defaultScreen(): ScreenLayout {
+  return {
+    top: 0, bottom: 0, left: 0, right: 0, gapX: 0, gapY: 0,
+    adj: Array.from({ length: KEY_COUNT }, () => ({ dx: 0, dy: 0, dw: 0, dh: 0 })),
+    pressWidth: 4, pressColor: "#ffffff",
+  };
+}
+
+export function screenOf(s: Settings): ScreenLayout {
+  return s.screen ?? defaultScreen();
 }
 
 export interface MediaInfo {

@@ -11,8 +11,9 @@ const W = 480, H = 320, COLS = 5, ROWS = 3, KEYS = COLS * ROWS;
 const SCALE = 1.25;   // canvas px per screen px
 const COLORS = ["#4f8cff", "#ff7a59", "#3dbb7e", "#e8b931", "#a070e0"];
 
-type Pt = { x: number; y: number };
-type Stroke = { target: number | null; pts: Pt[] };
+type Pt = { x: number; y: number; z?: number };   // z: pressure, only on touch samples
+// one press: its samples and the keys the board actually pressed during it
+type Stroke = { target: number | null; pts: Pt[]; board: number[] };
 
 const send = (cmd: Record<string, unknown>) => invoke("send_command", { line: JSON.stringify(cmd) });
 
@@ -37,6 +38,14 @@ function median(v: number[]) {
   return s[s.length >> 1];
 }
 
+// A resistive panel reads wild points while the finger lands and lifts (low pressure). Those are
+// left out of the center: the first and last sample, and anything under half the press's pressure.
+function steady(pts: Pt[]): Pt[] {
+  const inner = pts.length >= 5 ? pts.slice(1, -1) : pts;
+  const zMid = median(inner.map((p) => p.z ?? 0));
+  return inner.filter((p) => (p.z ?? 0) >= zMid / 2);
+}
+
 export function KeyMapDialog({ onClose }: { onClose: () => void }) {
   const device = useApp((s) => s.device);
   const pressed = useApp((s) => s.pressed);
@@ -45,6 +54,7 @@ export function KeyMapDialog({ onClose }: { onClose: () => void }) {
   const [centers, setCenters] = useState<Pt[]>(grid);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [current, setCurrent] = useState<Pt[]>([]);
+  const boardKeys = useRef<number[]>([]);
   const [target, setTarget] = useState<number | null>(null);
   const [wizard, setWizard] = useState(false);
   const [selected, setSelected] = useState<number | null>(null);
@@ -68,8 +78,10 @@ export function KeyMapDialog({ onClose }: { onClose: () => void }) {
         setSaved(c);
         setCenters(c);
       } else if (e.ev === "touchRaw") {
-        if (e.z > 0) { setCurrent((c) => [...c, { x: e.x, y: e.y }]); return; }
+        if (e.z > 0) { setCurrent((c) => [...c, { x: e.x, y: e.y, z: e.z }]); return; }
         finishStroke();
+      } else if (e.ev === "key" && e.down) {
+        boardKeys.current.push(e.id);
       }
     });
     return () => {
@@ -82,26 +94,32 @@ export function KeyMapDialog({ onClose }: { onClose: () => void }) {
   // one press ended: keep its points, and when measuring, move that key's center to their median
   function finishStroke() {
     const { target: t, wizard: wiz, current: pts } = live.current;
+    const board = boardKeys.current;
+    boardKeys.current = [];
     setCurrent([]);
     if (pts.length === 0) return;
-    setStrokes((s) => [...s.slice(-200), { target: t, pts }]);
-    if (t === null || pts.length < 3) return;
-    const c = { x: Math.round(median(pts.map((p) => p.x))), y: Math.round(median(pts.map((p) => p.y))) };
+    setStrokes((s) => [...s.slice(-200), { target: t, pts, board }]);
+    const good = steady(pts);
+    if (t === null || good.length < 3) return;
+    const c = { x: Math.round(median(good.map((p) => p.x))), y: Math.round(median(good.map((p) => p.y))) };
     setCenters((cs) => cs.map((q, k) => (k === t ? c : q)));
     if (wiz && t < KEYS - 1) setTarget(t + 1);
     else { setTarget(null); setWizard(false); }
   }
 
-  // per key: how many measured points fell on another key with the current centers
+  // per key: what the board pressed for each press (the real result), and how many steady points
+  // would fall on another key with the current centers (what moving a center can fix)
   const stats = useMemo(() => {
-    const out = Array.from({ length: KEYS }, () => ({ total: 0, stray: new Map<number, number>() }));
+    const out = Array.from({ length: KEYS }, () => ({ presses: 0, right: 0, wrong: new Map<number, number>(), stray: 0, shaky: 0 }));
     for (const s of strokes) {
       if (s.target === null) continue;
-      for (const p of s.pts) {
-        const k = nearest(centers, p);
-        out[s.target].total++;
-        if (k !== s.target) out[s.target].stray.set(k, (out[s.target].stray.get(k) ?? 0) + 1);
-      }
+      const o = out[s.target];
+      o.presses++;
+      if (s.board.length === 1 && s.board[0] === s.target) o.right++;
+      for (const k of s.board) if (k !== s.target) o.wrong.set(k, (o.wrong.get(k) ?? 0) + 1);
+      const good = steady(s.pts);
+      o.stray += good.filter((p) => nearest(centers, p) !== s.target).length;
+      o.shaky += s.pts.length - good.length;
     }
     return out;
   }, [strokes, centers]);
@@ -128,7 +146,11 @@ export function KeyMapDialog({ onClose }: { onClose: () => void }) {
     // points: measured ones are green on their key and red elsewhere; free presses are white
     const dot = (p: Pt, color: string) => { g.fillStyle = color; g.fillRect(p.x - 1.5, p.y - 1.5, 3, 3); };
     for (const s of strokes.slice(-60)) {
-      for (const p of s.pts) dot(p, s.target === null ? "#ffffffaa" : nearest(centers, p) === s.target ? "#3dff8a" : "#ff4040");
+      const good = new Set(steady(s.pts));
+      for (const p of s.pts) {
+        if (!good.has(p)) dot(p, "#ffffff40");
+        else dot(p, s.target === null ? "#ffffffaa" : nearest(centers, p) === s.target ? "#3dff8a" : "#ff4040");
+      }
     }
     for (const p of current) dot(p, "#ffe14a");
     // centers
@@ -187,7 +209,7 @@ export function KeyMapDialog({ onClose }: { onClose: () => void }) {
   }
 
   const guide = target !== null
-    ? <b className="target-text">보드의 {target + 1}번 키 가운데를 평소처럼 눌렀다 떼세요{wizard ? ` (${target + 1}/${KEYS})` : ""}</b>
+    ? <b className="target-text">보드의 {target + 1}번 키 가운데를 1초쯤 꾹 눌렀다 떼세요{wizard ? ` (${target + 1}/${KEYS})` : ""}</b>
     : <span className="muted">아무 키나 눌러 보면 점이 찍혀요. 노란 점은 지금 누르는 중, 흰 점은 지난 터치예요.</span>;
 
   return (
@@ -222,19 +244,28 @@ export function KeyMapDialog({ onClose }: { onClose: () => void }) {
       <h4>키별 결과</h4>
       <div className="keymap-stats">
         {stats.map((s, k) => {
-          const strays = [...s.stray.entries()].sort((a, b) => b[1] - a[1]);
-          const n = strays.reduce((a, [, c]) => a + c, 0);
+          const wrong = [...s.wrong.entries()].sort((a, b) => b[1] - a[1]);
+          const bad = wrong.length > 0 || s.right < s.presses;
           return (
-            <div key={k} className={`keymap-stat ${n ? "bad" : s.total ? "good" : ""}`} onClick={() => setSelected(k)}>
+            <div key={k} className={`keymap-stat ${s.presses === 0 ? "" : bad ? "bad" : "good"}`} onClick={() => setSelected(k)}>
               <b>{k + 1}번</b>{" "}
-              {s.total === 0 ? <span className="muted">아직 안 잼</span>
-                : n === 0 ? <span>점 {s.total}개 · 튐 없음</span>
-                : <span>점 {s.total}개 · 튐 {n}개 ({strays.map(([to, c]) => `${to + 1}번 ${c}`).join(", ")})</span>}
+              {s.presses === 0 ? <span className="muted">아직 안 잼</span> : (
+                <span>
+                  {s.presses}번 중 {s.right}번 맞음
+                  {wrong.length > 0 && ` · 잘못 눌림 ${wrong.map(([to, c]) => `${to + 1}번 ${c}`).join(", ")}`}
+                  {s.stray > 0 && ` · 경계 넘은 점 ${s.stray}`}
+                  {s.shaky > 0 && <span className="muted"> · 흔들린 점 {s.shaky}</span>}
+                </span>
+              )}
             </div>
           );
         })}
       </div>
-      <p className="muted small">빨간 점이 다른 키로 튄 점이에요. 튐이 남은 키는 다시 재거나, 원을 끌어서 튄 쪽의 반대로 조금 옮겨 보세요. 저장하기 전까지 보드는 예전 값을 써요.</p>
+      <p className="muted small">
+        "맞음"은 보드가 실제로 그 키 하나만 눌렀다는 뜻이에요. 회색 점은 손가락이 닿거나 떨어지는 순간의 약한 점이라 중심 계산에서 빼요.
+        빨간 점(경계 넘은 점)이 한쪽으로 몰려 있으면 원을 그 반대쪽으로 조금 옮기세요. 잘못 눌림이 남으면 "터치 조절"에서 누름 인정 시간이나 최소 압력을 올려 보세요.
+        저장하기 전까지 보드는 예전 값을 써요.
+      </p>
 
       {message && <p className="muted small">{message}</p>}
       <div className="row">

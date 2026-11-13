@@ -7,6 +7,7 @@ import { checkForUpdate, UpdateDialog, useUpdate } from "./UpdateButton";
 import { FirmwareDialog } from "./FirmwareUpdate";
 import { TouchDialog } from "./TouchDialog";
 import { KeyMapDialog } from "./KeyMapDialog";
+import { ScreenDialog } from "./ScreenDialog";
 
 // Makes the OS login item match the setting. Skipped in dev builds so the dev exe is never registered.
 export async function syncAutostart() {
@@ -30,6 +31,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [showFirmware, setShowFirmware] = useState(false);
   const [showTouch, setShowTouch] = useState(false);
   const [showKeyMap, setShowKeyMap] = useState(false);
+  const [showScreen, setShowScreen] = useState(false);
   const fw = useApp((s) => s.device.hello?.fw);
   const upd = useUpdate();
 
@@ -66,12 +68,14 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       <div className="row">
         <span>펌웨어 {fw ?? "(보드 없음)"}</span>
         <div className="spacer" />
+        <button onClick={() => setShowScreen(true)}>화면 맞춤</button>
         <button onClick={() => setShowTouch(true)}>터치 조절</button>
         <button onClick={() => setShowFirmware(true)}>펌웨어 업데이트</button>
       </div>
       {showFirmware && <FirmwareDialog onClose={() => setShowFirmware(false)} />}
       {showTouch && <TouchDialog onClose={() => setShowTouch(false)} onKeyMap={() => { setShowTouch(false); setShowKeyMap(true); }} />}
       {showKeyMap && <KeyMapDialog onClose={() => setShowKeyMap(false)} />}
+      {showScreen && <ScreenDialog onClose={() => setShowScreen(false)} />}
 
       <h4>OBS Studio</h4>
       <div className="row">

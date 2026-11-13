@@ -17,6 +17,7 @@ namespace deck {
   void gotoPage(int n, bool fromApp);
   void drawPage();
   void setNotice(const char *text);  // shown instead of the keys until cleared with nullptr
+  void showLayout(JsonArrayConst rects);  // key area test pattern from the app; empty = back to the page
   void stopAnimations();
   void drawTile(int page, int key, const uint8_t *jpg, size_t len);  // live key from the app
 

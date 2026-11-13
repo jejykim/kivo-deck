@@ -1,8 +1,8 @@
 // Draws a page exactly as the device shows it (480 x 320). Used for the editor preview and for the
 // JPEG/GIF files sent to the device, so both always match.
 import {
-  CELL_W, COLS, KEY_COUNT, METRICS, ROWS, SCREEN_H, SCREEN_W, keyCol, keyRow, spanOfKey,
-  type KeyCfg, type KeyVisual, type Page, type Span,
+  COLS, KEY_COUNT, METRICS, ROWS, SCREEN_H, SCREEN_W, keyCol, keyRow, screenOf, spanOfKey,
+  type KeyCfg, type KeyVisual, type Page, type ScreenLayout, type Span,
 } from "./model";
 import { actionIcon, actionLabel, actionOS, osOnlyText, supported, type Ctx } from "./catalog";
 import { fitRect, gifFrames, mediaBytes } from "./media";
@@ -10,10 +10,20 @@ import { useApp } from "./state";
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
-export function keyRect(k: number): Rect {
+// The visible part of key k under the rubber (settings "화면 맞춤"); all zero = the plain grid
+export function layoutRect(k: number, s: ScreenLayout): Rect {
   const c = keyCol(k), r = keyRow(k);
-  const y0 = Math.round((r * SCREEN_H) / ROWS), y1 = Math.round(((r + 1) * SCREEN_H) / ROWS);
-  return { x: c * CELL_W, y: y0, w: CELL_W, h: y1 - y0 };
+  const kw = (SCREEN_W - s.left - s.right - s.gapX * (COLS - 1)) / COLS;
+  const kh = (SCREEN_H - s.top - s.bottom - s.gapY * (ROWS - 1)) / ROWS;
+  const a = s.adj[k] ?? { dx: 0, dy: 0, dw: 0, dh: 0 };
+  const x0 = Math.round(s.left + c * (kw + s.gapX) + a.dx), x1 = Math.round(s.left + c * (kw + s.gapX) + kw + a.dx + a.dw);
+  const y0 = Math.round(s.top + r * (kh + s.gapY) + a.dy), y1 = Math.round(s.top + r * (kh + s.gapY) + kh + a.dy + a.dh);
+  const x = Math.max(0, Math.min(SCREEN_W - 8, x0)), y = Math.max(0, Math.min(SCREEN_H - 8, y0));
+  return { x, y, w: Math.max(8, Math.min(SCREEN_W, x1) - x), h: Math.max(8, Math.min(SCREEN_H, y1) - y) };
+}
+
+export function keyRect(k: number): Rect {
+  return layoutRect(k, screenOf(useApp.getState().store.settings));
 }
 export function spanRect(s: Span): Rect {
   const a = keyRect(s.r0 * COLS + s.c0), b = keyRect(s.r1 * COLS + s.c1);

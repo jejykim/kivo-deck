@@ -7,7 +7,7 @@ USB CDC 시리얼(115200, 실제 속도는 무관), **한 줄에 JSON 하나**, 
 ## 기기 → 앱 (이벤트)
 | ev | 필드 | 의미 |
 |---|---|---|
-| `hello` | `fw`, `device`(MAC 12자리), `keys`, `knobs`, `faders`, `bundle`(저장된 번들 해시, 없으면 ""), `page`, `ota`(1 = 펌웨어 업데이트 가능, fw 0.3.0~), `touch`(터치 조절 값, fw 0.3.3~), `kmap`(1 = 키별 위치 보정 가능, fw 0.3.4~) | 연결 확인 응답 |
+| `hello` | `fw`, `device`(MAC 12자리), `keys`, `knobs`, `faders`, `bundle`(저장된 번들 해시, 없으면 ""), `page`, `ota`(1 = 펌웨어 업데이트 가능, fw 0.3.0~), `touch`(터치 조절 값, fw 0.3.3~), `kmap`(1 = 키별 위치 보정 가능, fw 0.3.4~), `layout`(1 = `screen.test`·`rects`·`press` 지원, fw 0.3.5~) | 연결 확인 응답 |
 | `touchCfg` | `touch` | `touch.set` 뒤 저장된 터치 조절 값 |
 | `touchMap` | `cx[15]`, `cy[15]`(화면 px) | 키별 중심 위치. `touch.map` 응답 |
 | `touchRaw` | `x`, `y`(화면 px), `z`(압력, 대략 0~60, 뗐으면 0), `key`(그 점의 키, 없으면 -1) | `touch.watch` 중 터치 값 (초당 최대 20번, 뗄 때 한 번) |
@@ -32,6 +32,7 @@ USB CDC 시리얼(115200, 실제 속도는 무관), **한 줄에 JSON 하나**, 
 | `calibrate` | | 터치 보정 화면 시작 |
 | `touch.set` | `press`, `release`(ms), `minZ`, `edge`(px), `slide`(0/1), `default`(1 = 기본값으로) 중 아무거나 | 터치 조절 값을 바꾸고 보드에 저장 → `touchCfg` |
 | `touch.watch` | `on` 1/0, `mute` 1/0 | 터치 값 보내기(`touchRaw`) 켜기/끄기. 켠 뒤 2분이 지나면 저절로 꺼짐. `mute` 1이면 그동안 키를 눌러도 동작은 실행하지 않고 `key` 이벤트만 보냄(앱이 키 위치를 잴 때) |
+| `screen.test` | `r`(키 15개의 `[x, y, w, h]`) / `r` 비움 | 앱 "화면 맞춤" 중 보드 화면에 키 영역을 테두리와 번호로 그림 / 원래 페이지로. 3분 뒤 저절로 돌아감 |
 | `touch.map` | 없음 / `cx[15]`, `cy[15]` / `default` 1 | 키별 중심 위치 읽기 / 바꾸고 저장 / 격자로 되돌리기 → `touchMap` |
 | `page` | `n` | 페이지 이동 (앱의 프로그램별 자동 전환) → `page` |
 | `tile` | `page`, `key`, `d`(base64 JPEG, 96×107) | 실시간 키(시계·CPU 등) 한 칸 다시 그리기. 그 페이지가 보일 때만 그림 |
@@ -70,9 +71,13 @@ PC 앱이 "보드에 적용" 때 이 PC의 OS용 프리셋으로 만들어 보�
     "gifs": [{ "f": "/b/p0g0.gif", "x": 0, "y": 107, "w": 480, "h": 213 }],
     "live": [2, 3]
   }],
-  "knobs": [{ "cw": 동작, "ccw": 동작, "pr": 동작, "pcw": 동작, "pccw": 동작 }]
+  "knobs": [{ "cw": 동작, "ccw": 동작, "pr": 동작, "pcw": 동작, "pccw": 동작 }],
+  "rects": [[x, y, w, h], ...15개],
+  "press": [4, 65535]
 }
 ```
+- `rects`: 키마다 화면에서 보이는 영역(고무판이 가리는 곳 제외). 실시간 키·토글 그림·누름 표시가 여기에 그려짐. 없으면 5×3 격자
+- `press`: 누른 키 테두리 두께(px, 0 = 없음)와 색(RGB565). 보이는 영역 안쪽에 그림
 - `saver`: 분. 입력이 없으면 화면을 검게 끔(0 = 안 함). 끈 뒤 첫 입력은 깨우기만 함
 - `folder`: 폴더 페이지. 들어갈 때 이전 페이지를 기억하고 `back`으로 돌아감. `next`/`prev`는 폴더를 건너뜀
 - `tg`: 토글 키. 꺼짐에서 누르면 `tap`, 켜짐에서 누르면 `off`(없으면 `tap`)
@@ -106,6 +111,7 @@ PC 앱이 "보드에 적용" 때 이 PC의 OS용 프리셋으로 만들어 보�
 터치 점은 **가장 가까운 키 중심**의 키로 판단해요. 기본 중심은 5×3 격자의 가운데라 격자와 같고, 패널이 군데군데 어긋나 읽히면 앱의 "키별 위치 보정"으로 키마다 잰 중심을 저장해요(NVS `kmap`). `edge`는 가장 가까운 두 중심 사이 경계선까지의 거리예요.
 
 ## 버전 기록
+- v1 (fw 0.3.5): 번들의 `rects`·`press`, `screen.test`, `hello`의 `layout`
 - v1 (fw 0.3.4): `touch.map`·`touchMap`, `touch.watch`의 `mute`, `hello`의 `kmap`. 키 판단이 격자 → 가장 가까운 키 중심
 - v1 (fw 0.3.3): `touch.set`·`touch.watch`, `hello`의 `touch`, `touchCfg`·`touchRaw`. 누른 키 고정이 기본
 - v1 (fw 0.3.0): `ota.*` 명령과 `hello`의 `ota` 추가

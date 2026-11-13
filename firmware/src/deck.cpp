@@ -68,11 +68,19 @@ static Gif gifs[MAX_GIFS];
 static int gifCount = 0;
 
 // ------------------------------------------------------------------ geometry (same as app/src/render.ts)
+// The bundle's "rects" give the visible part of each key (the rubber under the keys hides the rest);
+// without them the plain 5 x 3 grid.
 static void keyRect(int k, int &x, int &y, int &w, int &h) {
+  JsonArrayConst rc = loaded ? cfg["rects"][k] : JsonArrayConst();
+  if (rc.size() == 4) { x = rc[0]; y = rc[1]; w = rc[2]; h = rc[3]; return; }
   int c = k % KEY_COLS, r = k / KEY_COLS;
   int y0 = (int)lroundf(r * 320.0f / KEY_ROWS), y1 = (int)lroundf((r + 1) * 320.0f / KEY_ROWS);
   x = c * (480 / KEY_COLS); w = 480 / KEY_COLS; y = y0; h = y1 - y0;
 }
+
+// "화면 맞춤" in the app: outlines the given key areas until it ends (or 3 minutes pass)
+static bool testOn = false;
+static uint32_t testUntil = 0;
 
 static JsonObjectConst pageCfg(int p) { return cfg["pages"][p]; }
 static JsonObjectConst keyCfg(int k) { return pageCfg(cur)["keys"][k]; }
@@ -95,6 +103,7 @@ static void drawDefaultKey(int k, bool down) {
 
 // Redraws one key from the page picture, its toggle "on" tile or the last live tile
 static void drawKey(int k) {
+  if (testOn) return;
   if (!loaded) { drawDefaultKey(k, false); return; }
   int x, y, w, h; keyRect(k, x, y, w, h);
   if (isOn(cur, k)) {
@@ -107,10 +116,14 @@ static void drawKey(int k) {
   else lcd.fillRect(x, y, w, h, TFT_BLACK);
 }
 
+// A border inside the key's visible area; width and color come from the bundle ("press")
 static void drawPressed(int k) {
+  if (testOn) return;
   if (!loaded) { drawDefaultKey(k, true); return; }
   int x, y, w, h; keyRect(k, x, y, w, h);
-  for (int i = 3; i < 6; i++) lcd.drawRoundRect(x + i, y + i, w - 2 * i, h - 2 * i, 10, TFT_WHITE);
+  int width = cfg["press"][0] | 4;
+  uint16_t color = cfg["press"][1] | 0xFFFF;
+  for (int i = 0; i < width && 2 * i < min(w, h); i++) lcd.drawRoundRect(x + i, y + i, w - 2 * i, h - 2 * i, 10, color);
 }
 
 // AnimatedGIF draws one line at a time; pUser is our Gif (for the screen offset)
@@ -165,8 +178,28 @@ static void startAnimations() {
   }
 }
 
+void deck::showLayout(JsonArrayConst rects) {
+  stopAnimations();
+  testOn = rects.size() > 0;
+  if (!testOn) { drawPage(); return; }
+  testUntil = millis() + 180000;
+  lcd.fillScreen(TFT_BLACK);
+  lcd.setTextDatum(textdatum_t::middle_center);
+  lcd.setTextSize(2);
+  int k = 0;
+  for (JsonArrayConst r : rects) {
+    int x = r[0], y = r[1], w = r[2], h = r[3];
+    lcd.fillRect(x, y, w, h, 0x2945);
+    lcd.drawRect(x, y, w, h, TFT_WHITE);
+    lcd.drawRect(x + 1, y + 1, w - 2, h - 2, TFT_YELLOW);
+    lcd.setTextColor(TFT_WHITE);
+    lcd.drawNumber(++k, x + w / 2, y + h / 2);
+  }
+}
+
 void deck::drawPage() {
   stopAnimations();
+  testOn = false;
   if (saverOn) return;
   if (notice) {
     lcd.fillScreen(TFT_BLACK);
@@ -193,7 +226,7 @@ void deck::drawTile(int p, int k, const uint8_t *jpg, size_t len) {
   if (!loaded || p != cur || k < 0 || k >= KEY_COUNT) return;
   liveTilePage = cur;
   liveTile[k].set(jpg, len);
-  if (!saverOn && !notice && !isOn(cur, k)) {
+  if (!saverOn && !notice && !testOn && !isOn(cur, k)) {
     drawKey(k);
     if (k == downKey) drawPressed(k);
   }
@@ -366,6 +399,7 @@ void deck::tick() {
     stopAnimations();
     lcd.fillScreen(TFT_BLACK);
   }
+  if (testOn && (int32_t)(now - testUntil) > 0) drawPage();
   if (saverOn) return;
   for (int i = 0; i < gifCount; i++) {
     Gif &gf = gifs[i];

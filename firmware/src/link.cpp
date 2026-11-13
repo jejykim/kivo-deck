@@ -58,7 +58,7 @@ static void hello() {
   char b[400], touch[120];
   touchTuningJson(touch, sizeof touch);
   snprintf(b, sizeof b,
-           "{\"ev\":\"hello\",\"fw\":\"%s\",\"device\":\"%s\",\"keys\":%d,\"knobs\":2,\"faders\":2,\"bundle\":\"%s\",\"page\":%d,\"ota\":1,\"kmap\":1,\"touch\":%s}",
+           "{\"ev\":\"hello\",\"fw\":\"%s\",\"device\":\"%s\",\"keys\":%d,\"knobs\":2,\"faders\":2,\"bundle\":\"%s\",\"page\":%d,\"ota\":1,\"kmap\":1,\"layout\":1,\"touch\":%s}",
            fwVersion, devId, KEY_COUNT, deck::bundleHash().c_str(), deck::page(), touch);
   send(b);
   if (otaUnconfirmed) { esp_ota_mark_app_valid_cancel_rollback(); otaUnconfirmed = false; }
@@ -94,6 +94,7 @@ static void handle(JsonDocument &d) {
   else if (!strcmp(cmd, "state")) sendState();
   else if (!strcmp(cmd, "calibrate")) calibrateTouch();
   else if (!strcmp(cmd, "touch.set")) setTouchTuning(d.as<JsonObjectConst>());
+  else if (!strcmp(cmd, "screen.test")) deck::showLayout(d["r"].as<JsonArrayConst>());
   else if (!strcmp(cmd, "touch.watch")) watchTouch(d["on"] | 0, d["mute"] | 0);
   else if (!strcmp(cmd, "touch.map")) {
     if (d["cx"].is<JsonArrayConst>() || (d["default"] | 0)) setTouchMap(d.as<JsonObjectConst>());

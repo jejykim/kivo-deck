@@ -1,9 +1,9 @@
 // Turns the preset for this PC's OS into
 //  - the device bundle: config.json + page JPEGs + GIFs (docs/protocol.md "번들")
 //  - the runtime table the PC app uses for actions the device hands over ({a:1})
-import { KEY_COUNT, resolvePreset, type ActionRef, type OS, type Page, type Preset, type Store } from "./model";
+import { KEY_COUNT, resolvePreset, screenOf, type ActionRef, type OS, type Page, type Preset, type Store } from "./model";
 import { actionHid, actionRun, supported, type Ctx, type DevAction, type Op } from "./catalog";
-import { drawOverlay, keyRect, renderPage, type LiveValues, type Rect } from "./render";
+import { drawOverlay, keyRect, layoutRect, renderPage, type LiveValues, type Rect } from "./render";
 import { encodeGif, gifFrames } from "./media";
 
 export interface DevKey {
@@ -12,7 +12,16 @@ export interface DevKey {
 }
 export interface DevPage { img: string; folder?: 1; keys: DevKey[]; gifs: { f: string; x: number; y: number; w: number; h: number }[]; live: number[] }
 export interface DevKnob { cw: DevAction | null; ccw: DevAction | null; pr: DevAction | null; pcw: DevAction | null; pccw: DevAction | null }
-export interface DevConfig { v: 1; os: OS; saver: number; pages: DevPage[]; knobs: DevKnob[] }
+export interface DevConfig {
+  v: 1; os: OS; saver: number; pages: DevPage[]; knobs: DevKnob[];
+  rects: [number, number, number, number][];   // visible area of each key (x, y, w, h)
+  press: [number, number];                      // pressed key border: width px, RGB565 color
+}
+
+function rgb565(hex: string) {
+  const n = parseInt(hex.replace("#", ""), 16) || 0xffffff;
+  return ((n >> 19) & 0x1f) << 11 | ((n >> 10) & 0x3f) << 5 | ((n >> 3) & 0x1f);
+}
 
 export interface RuntimeKey { tap: Op | null; long: Op | null; double: Op | null; offTap: Op | null }
 export interface Runtime {
@@ -126,7 +135,12 @@ export async function buildBundle(store: Store, os: OS): Promise<Bundle> {
     cw: devAction(kn.cw, cat), ccw: devAction(kn.ccw, cat), pr: devAction(kn.press, cat),
     pcw: devAction(kn.pressCw, cat), pccw: devAction(kn.pressCcw, cat),
   }));
-  const config: DevConfig = { v: 1, os, saver: store.settings.saverMinutes, pages, knobs };
+  const screen = screenOf(store.settings);
+  const config: DevConfig = {
+    v: 1, os, saver: store.settings.saverMinutes, pages, knobs,
+    rects: Array.from({ length: KEY_COUNT }, (_, k) => { const r = layoutRect(k, screen); return [r.x, r.y, r.w, r.h]; }),
+    press: [screen.pressWidth, rgb565(screen.pressColor)],
+  };
   const runtime: Runtime = {
     os,
     pages: rtPages,
