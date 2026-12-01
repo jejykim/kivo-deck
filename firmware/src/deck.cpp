@@ -77,9 +77,11 @@ static Gif gifs[MAX_GIFS];
 static int gifCount = 0;
 
 // Press effect: the key picture is kept in a sprite so a ring can be blended over it
-static LGFX_Sprite fxBase, fxWork;
-static int fxKey = -1, fxCx = 0, fxCy = 0;
-static uint32_t fxStart = 0;
+// Press effects. A few can run at once so a ripple finishes even when the next key is hit quickly.
+struct Fx { LGFX_Sprite base, work; int key = -1, cx = 0, cy = 0; uint32_t start = 0; };
+static const int FX_SLOTS = 3;
+static Fx fxs[FX_SLOTS];
+static bool fxOn(int k) { for (auto &f : fxs) if (f.key == k) return true; return false; }
 
 // ------------------------------------------------------------------ geometry (same as app/src/render.ts)
 // The bundle's "rects" give the visible part of each key (the rubber under the keys hides the rest);
@@ -193,20 +195,20 @@ static bool keyUnderGif(int k) {
 
 // One frame of the press effect, p = 0..1: a ring grows from the touch point and fades, the inside
 // is lightly tinted. The pressed border is drawn into the same sprite so nothing flickers.
-static void fxFrame(float p) {
-  int x, y, w, h; keyRect(fxKey, x, y, w, h);
+static void fxFrame(Fx &f, float p) {
+  int x, y, w, h; keyRect(f.key, x, y, w, h);
   uint16_t color = cfg["press"][1] | 0xFFFF;
   int cr = color >> 11, cg = (color >> 5) & 63, cb = color & 31;
-  int far = max(max(fxCx, w - fxCx), max(fxCy, h - fxCy));
+  int far = max(max(f.cx, w - f.cx), max(f.cy, h - f.cy));
   float r = p * (far * 1.45f + 8);
   int in2 = r > 6 ? (int)((r - 6) * (r - 6)) : 0, out2 = (int)((r + 6) * (r + 6));
   int aRing = (int)((1 - p) * 210), aFill = (int)((1 - p) * (1 - p) * 90);
-  const uint16_t *src = (const uint16_t *)fxBase.getBuffer();
-  uint16_t *dst = (uint16_t *)fxWork.getBuffer();
+  const uint16_t *src = (const uint16_t *)f.base.getBuffer();
+  uint16_t *dst = (uint16_t *)f.work.getBuffer();
   for (int py = 0; py < h; py++) {
-    int dy2 = (py - fxCy) * (py - fxCy);
+    int dy2 = (py - f.cy) * (py - f.cy);
     for (int px = 0; px < w; px++, src++, dst++) {
-      int d2 = (px - fxCx) * (px - fxCx) + dy2;
+      int d2 = (px - f.cx) * (px - f.cx) + dy2;
       int a = d2 > out2 ? 0 : d2 >= in2 ? aRing : aFill;
       if (!a) { *dst = *src; continue; }
       uint16_t c = __builtin_bswap16(*src);   // sprite pixels are stored byte-swapped
@@ -215,28 +217,39 @@ static void fxFrame(float p) {
       *dst = __builtin_bswap16(br << 11 | bg << 5 | bb);
     }
   }
-  if (downKey == fxKey) {
+  if (downKey == f.key) {
     int width = cfg["press"][0] | 4;
-    for (int i = 0; i < width && 2 * i < min(w, h); i++) fxWork.drawRoundRect(i, i, w - 2 * i, h - 2 * i, 10, color);
+    for (int i = 0; i < width && 2 * i < min(w, h); i++) f.work.drawRoundRect(i, i, w - 2 * i, h - 2 * i, 10, color);
   }
-  fxWork.pushSprite(&lcd, x, y);
+  f.work.pushSprite(&lcd, x, y);
 }
 
 static void startPressFx(int k, int tx, int ty) {
-  fxKey = -1;
+  for (auto &f : fxs) if (f.key == k) f.key = -1;
   if (!loaded || testOn || !(cfg["press"][2] | 1) || keyUnderGif(k)) return;
-  if (!renderKeyTo(fxBase, k)) return;
-  int x, y, w, h; keyRect(k, x, y, w, h);
-  if (fxWork.width() != w || fxWork.height() != h) {
-    fxWork.deleteSprite();
-    fxWork.setPsram(true);
-    fxWork.setColorDepth(16);
-    if (!fxWork.createSprite(w, h)) return;
+  Fx *slot = nullptr;
+  for (auto &f : fxs) if (f.key < 0) { slot = &f; break; }
+  if (!slot) {                 // all busy: end the oldest one early
+    slot = &fxs[0];
+    for (auto &f : fxs) if ((int32_t)(f.start - slot->start) < 0) slot = &f;
+    int old = slot->key;
+    slot->key = -1;
+    drawKey(old);
+    if (downKey == old) drawPressed(old);
   }
-  fxCx = constrain(tx - x, 0, w - 1);
-  fxCy = constrain(ty - y, 0, h - 1);
-  fxKey = k;
-  fxStart = millis();
+  Fx &f = *slot;
+  if (!renderKeyTo(f.base, k)) return;
+  int x, y, w, h; keyRect(k, x, y, w, h);
+  if (f.work.width() != w || f.work.height() != h) {
+    f.work.deleteSprite();
+    f.work.setPsram(true);
+    f.work.setColorDepth(16);
+    if (!f.work.createSprite(w, h)) return;
+  }
+  f.cx = constrain(tx - x, 0, w - 1);
+  f.cy = constrain(ty - y, 0, h - 1);
+  f.key = k;
+  f.start = millis();
 }
 
 void deck::gifStatus(char *b, size_t n) {
@@ -247,7 +260,7 @@ void deck::gifStatus(char *b, size_t n) {
 }
 
 void deck::stopAnimations() {
-  fxKey = -1;
+  for (auto &f : fxs) f.key = -1;
   for (int i = 0; i < gifCount; i++) {
     if (gifs[i].g) gifs[i].g->close();
     gifs[i].file.clear();
@@ -445,7 +458,7 @@ void deck::keyDown(int k, int tx, int ty) {
 void deck::keyUp(int k) {
   if (downKey == k) downKey = -1;
   if (!loaded) { hidout::defaultKey(k, false); drawDefaultKey(k, false); return; }
-  if (fxKey != k) drawKey(k);   // a running effect redraws the key when it ends
+  if (!fxOn(k)) drawKey(k);   // a running effect redraws the key when it ends
   if (longFired) return;
   JsonObjectConst kc = keyCfg(k);
   if (!kc["dbl"].isNull()) {
@@ -498,12 +511,13 @@ void deck::tick() {
   }
   if (testOn && (int32_t)(now - testUntil) > 0) drawPage();
   if (saverOn) return;
-  if (fxKey >= 0) {
-    float p = (now - fxStart) / (float)PRESS_FX_MS;
-    if (p < 1) fxFrame(p);
+  for (auto &f : fxs) {
+    if (f.key < 0) continue;
+    float p = (now - f.start) / (float)PRESS_FX_MS;
+    if (p < 1) fxFrame(f, p);
     else {
-      int k = fxKey;
-      fxKey = -1;
+      int k = f.key;
+      f.key = -1;
       drawKey(k);
       if (downKey == k) drawPressed(k);
     }
