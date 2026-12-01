@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import { CELL_H, CELL_W, METRICS, spanOfKey, type KeyVisual, type LiveKind, type LiveStyle, type OS, type Page, type Preset } from "../model";
-import { METRIC_COLOR, drawMetricPreview } from "../render";
+import { CELL_H, CELL_W, COLS, METRICS, spanOfKey, type KeyVisual, type LiveKind, type LiveStyle, type OS, type Page, type Preset } from "../model";
+import { METRIC_COLOR, drawMetricPreview, imageSize } from "../render";
 import { useLive } from "../live";
 import { updatePage, updatePreset, useApp } from "../state";
 import { clearSpans, dropOnKnob, rectOf, rectKeys, useMediaRequest } from "../drop";
@@ -105,10 +105,13 @@ function VisualEditor({ visual, onChange, k, target }: { visual: KeyVisual; onCh
         </>
       )}
       {visual.kind === "image" && (
-        <div className="row">
-          <span className="grow small">{visual.mediaId ? media[visual.mediaId]?.name ?? "(없는 파일)" : "아직 없어요"}</span>
-          <button onClick={() => pickFile((f) => useMediaRequest.setState({ req: { file: f[0], keys: [k], target } }))}>파일 고르기… (이미지·GIF·영상)</button>
-        </div>
+        <>
+          <div className="row">
+            <span className="grow small">{visual.mediaId ? media[visual.mediaId]?.name ?? "(없는 파일)" : "아직 없어요"}</span>
+            <button onClick={() => pickFile((f) => useMediaRequest.setState({ req: { file: f[0], keys: [k], target } }))}>파일 고르기… (이미지·GIF·영상)</button>
+          </div>
+          <ImageSizeHint c0={k % COLS} r0={Math.floor(k / COLS)} />
+        </>
       )}
       {visual.kind === "live" && (
         <select value={visual.live ?? ""} onChange={(e) => set({ live: e.target.value as LiveKind })}>
@@ -191,6 +194,17 @@ function TitleEditor({ visual, onChange }: { visual: KeyVisual; onChange: (v: Ke
   );
 }
 
+// The exact pixel size to make an image for these keys ("화면 맞춤" changes it)
+function ImageSizeHint({ c0, r0, c1 = c0, r1 = r0 }: { c0: number; r0: number; c1?: number; r1?: number }) {
+  useApp((s) => s.store.settings.screen);
+  const s = imageSize(c0, r0, c1, r1);
+  return (
+    <p className="muted small">
+      이 자리에 딱 맞는 이미지 크기: <b>{s.w} × {s.h} px</b> (모서리는 둥글게 잘려요. 크기가 달라도 자동으로 맞춰 넣어요)
+    </p>
+  );
+}
+
 function MultiKeyInspector({ page, keys }: { page: Page; keys: number[] }) {
   const r = rectOf(keys);
   const ks = rectKeys(r);
@@ -203,6 +217,7 @@ function MultiKeyInspector({ page, keys }: { page: Page; keys: number[] }) {
         </button>
         <button onClick={() => updatePage((pg) => { clearSpans(pg, ks); for (const k of ks) pg.keys[k] = emptyKey(); })}>선택한 키 모두 비우기</button>
       </div>
+      <ImageSizeHint c0={r.c0} r0={r.r0} c1={r.c1} r1={r.r1} />
       <p className="muted small">파일을 선택한 칸 위로 바로 끌어다 놓아도 돼요. 이미 들어 있는 여러 칸 이미지: {page.spans.length}개</p>
     </div>
   );

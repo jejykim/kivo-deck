@@ -30,6 +30,14 @@ export function spanRect(s: Span): Rect {
   return { x: a.x, y: a.y, w: b.x + b.w - a.x, h: b.y + b.h - a.y };
 }
 
+// Pixel size an image is shown at when it fills these keys (one key, or a block of keys): the
+// key area minus the 3 px rim. Images made at this size are shown without scaling or cropping.
+export const IMAGE_RIM = 3;
+export function imageSize(c0: number, r0: number, c1 = c0, r1 = r0) {
+  const r = spanRect({ c0, r0, c1, r1 } as Span);
+  return { w: r.w - IMAGE_RIM * 2, h: r.h - IMAGE_RIM * 2 };
+}
+
 export interface GpuInfo { id: string; name: string; usage: number }
 export interface LiveValues {
   clock: string;

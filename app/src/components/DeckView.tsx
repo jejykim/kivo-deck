@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { COLS, KEY_COUNT, ROWS, SCREEN_H, SCREEN_W, resolvePreset, type Page, type Preset } from "../model";
-import { drawOverlay, keyRect, renderPage, type Animated } from "../render";
+import { drawOverlay, imageSize, keyRect, renderPage, type Animated } from "../render";
 import { actionIcon, actionLabel, actionName, actionOS, osOnlyText, supported, type Ctx } from "../catalog";
 import type { ActionRef } from "../model";
 import { makeCtx } from "../bundle";
@@ -29,6 +29,7 @@ export function DeckView({ preset, page, pageIdx }: { preset: Preset; page: Page
   const hostOS = useApp((s) => s.hostOS);
   const drag = useDrag((s) => s.item);
   const previewOS = usePreviewOS(preset);
+  const one = imageSize(0, 0), all = imageSize(0, 0, COLS - 1, ROWS - 1);   // follows settings.screen through `store`
   const hasLive = page.keys.some((k) => k.visual.kind === "live");
   const live = useLive((s) => (hasLive ? s.values : null));
   const [over, setOver] = useState<number | null>(null);
@@ -144,6 +145,7 @@ export function DeckView({ preset, page, pageIdx }: { preset: Preset; page: Page
       </div>
       <div className="screen-caption muted small">
         {COLS}×{ROWS} 키 · 드래그해서 여러 칸 선택 · 이미지·GIF·영상 파일을 키에 바로 끌어다 놓아도 돼요
+        {" · "}이미지 크기: 키 1칸 약 {one.w}×{one.h}px, 화면 전체 {all.w}×{all.h}px
         {previewOS !== preset.os && <b className="warn-text"> · 이 PC({previewOS === "windows" ? "Windows" : "Mac"}) 기준으로 표시 중</b>}
       </div>
     </div>
