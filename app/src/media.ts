@@ -145,10 +145,46 @@ export function videoMeta(file: File): Promise<VideoMeta> {
 // Rough GIF size estimate so the user can pick settings before converting
 export const estimateGifBytes = (o: VideoOpts, w: number, h: number) => Math.round(w * h * 0.45 * o.seconds * o.fps);
 
+// Moves the video to time t and waits until that picture can really be drawn. "seeked" alone is not
+// enough: some webviews fire it before the new frame is ready and drawImage repeats the old one,
+// which gave GIFs that move for a second and then stand still.
+async function seekFrame(v: HTMLVideoElement, t: number) {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  if (Math.abs(v.currentTime - t) > 0.001) {
+    await Promise.race([
+      new Promise((r) => { v.onseeked = r; v.currentTime = t; }),
+      wait(4000),
+    ]);
+  }
+  const rvfc = (v as any).requestVideoFrameCallback?.bind(v) as ((cb: () => void) => void) | undefined;
+  if (rvfc) await Promise.race([new Promise<void>((r) => rvfc(() => r())), wait(120)]);
+  else await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  for (let i = 0; i < 40 && (v.seeking || v.readyState < 2); i++) await wait(25);
+}
+
+// Cheap fingerprint of a frame, to notice when the video stopped giving new pictures
+function frameSum(rgba: Uint8ClampedArray) {
+  let s = 0;
+  for (let i = 0; i < rgba.length; i += 397) s = (s * 31 + rgba[i]) | 0;
+  return s;
+}
+
 export async function importVideo(file: File, o: VideoOpts, onProgress: (p: number) => void): Promise<MediaInfo> {
   const v = document.createElement("video");
-  v.muted = true; v.preload = "auto";
+  v.muted = true; v.preload = "auto"; v.playsInline = true;
+  // some webviews only decode frames for a video that is part of the page
+  v.style.cssText = "position:fixed;left:0;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none";
+  document.body.appendChild(v);
   v.src = URL.createObjectURL(file);
+  try {
+    return await convertVideo(v, file, o, onProgress);
+  } finally {
+    URL.revokeObjectURL(v.src);
+    v.remove();
+  }
+}
+
+async function convertVideo(v: HTMLVideoElement, file: File, o: VideoOpts, onProgress: (p: number) => void): Promise<MediaInfo> {
   await new Promise((r, j) => { v.onloadeddata = r; v.onerror = () => j(new Error("영상을 읽을 수 없어요")); });
   const scale = Math.min(1, o.maxW / v.videoWidth, o.maxH / v.videoHeight);
   const w = Math.max(1, Math.round(v.videoWidth * scale)), h = Math.max(1, Math.round(v.videoHeight * scale));
@@ -158,18 +194,26 @@ export async function importVideo(file: File, o: VideoOpts, onProgress: (p: numb
   const count = Math.max(1, Math.floor(o.seconds * o.fps));
   const delay = Math.round(1000 / o.fps);
   let palette: number[][] | null = null;
+  let last = 0, same = 0, longestSame = 0;
   for (let i = 0; i < count; i++) {
     const t = Math.min(v.duration - 0.01, o.start + i / o.fps);
-    await new Promise((r) => { v.onseeked = r; v.currentTime = t; });
+    await seekFrame(v, t);
     ctx.drawImage(v, 0, 0, w, h);
     const rgba = ctx.getImageData(0, 0, w, h).data;
+    const sum = frameSum(rgba);
+    same = i > 0 && sum === last ? same + 1 : 0;
+    longestSame = Math.max(longestSame, same);
+    last = sum;
     // refresh the palette every 10 frames: keeps colors right without flicker on every frame
     if (!palette || i % 10 === 0) palette = quantize(rgba, 256);
     enc.writeFrame(applyPalette(rgba, palette), w, h, { palette, delay });
     onProgress((i + 1) / count);
   }
   enc.finish();
-  URL.revokeObjectURL(v.src);
+  // a real video hardly ever repeats one picture for over a second and a half
+  if (longestSame >= Math.max(8, o.fps * 1.5)) {
+    useApp.getState().addLog(`영상 변환: 같은 장면이 ${longestSame + 1}프레임 이어졌어요. 원본이 멈춘 장면이 아니라면 변환이 잘못된 거예요.`, "err");
+  }
   const name = file.name.replace(/\.[^.]+$/, "") + ".gif";
   return saveMedia({ kind: "gif", ext: "gif", name, w, h, frames: count }, enc.bytes());
 }

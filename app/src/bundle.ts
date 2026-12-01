@@ -15,7 +15,7 @@ export interface DevKnob { cw: DevAction | null; ccw: DevAction | null; pr: DevA
 export interface DevConfig {
   v: 1; os: OS; saver: number; pages: DevPage[]; knobs: DevKnob[];
   rects: [number, number, number, number][];   // visible area of each key (x, y, w, h)
-  press: [number, number];                      // pressed key border: width px, RGB565 color
+  press: [number, number, number];              // pressed key: border width px, RGB565 color, ring effect 1/0
 }
 
 function rgb565(hex: string) {
@@ -139,7 +139,7 @@ export async function buildBundle(store: Store, os: OS): Promise<Bundle> {
   const config: DevConfig = {
     v: 1, os, saver: store.settings.saverMinutes, pages, knobs,
     rects: Array.from({ length: KEY_COUNT }, (_, k) => { const r = layoutRect(k, screen); return [r.x, r.y, r.w, r.h]; }),
-    press: [screen.pressWidth, rgb565(screen.pressColor)],
+    press: [screen.pressWidth, rgb565(screen.pressColor), screen.pressFx === false ? 0 : 1],
   };
   const runtime: Runtime = {
     os,

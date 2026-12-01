@@ -149,6 +149,8 @@ static void reportTouch(bool touching, int x, int y, int z, int k) {
   pc::send(b);
 }
 
+void showBootLogo();   // logo.cpp
+
 void calibrateTouch() {
   uint16_t cal[8];
   deck::stopAnimations();
@@ -165,9 +167,10 @@ void calibrateTouch() {
 }
 
 void sendState() {
-  char b[200];
-  snprintf(b, sizeof b, "{\"ev\":\"state\",\"faders\":[%d,%d],\"knobDown\":[%d,%d],\"key\":%d,\"page\":%d}",
-           fader[0].value(), fader[1].value(), enc[0].isDown(), enc[1].isDown(), pressedKey, deck::page());
+  char b[400], gifs[200];
+  deck::gifStatus(gifs, sizeof gifs);
+  snprintf(b, sizeof b, "{\"ev\":\"state\",\"faders\":[%d,%d],\"knobDown\":[%d,%d],\"key\":%d,\"page\":%d,\"gifs\":%s}",
+           fader[0].value(), fader[1].value(), enc[0].isDown(), enc[1].isDown(), pressedKey, deck::page(), gifs);
   pc::send(b);
 }
 
@@ -195,6 +198,7 @@ void setup() {
 
   lcd.init();
   lcd.setRotation(DISPLAY_ROTATION);
+  showBootLogo();
   pinMode(PIN_TP_IRQ, INPUT_PULLUP);   // keeps the touch IRQ high when no LCD is attached
   pc::begin(deviceId);
   deck::begin();
@@ -254,7 +258,7 @@ void loop() {
       pressMuted = watchMute;
       if (!pressMuted && deck::wakeIfSleeping()) swallowKey = true;
       else {
-        if (!pressMuted) deck::keyDown(next);
+        if (!pressMuted) deck::keyDown(next, tp.x, tp.y);
         keyEvent(next, true);
       }
     }

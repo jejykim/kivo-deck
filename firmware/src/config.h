@@ -27,6 +27,11 @@
 // Firmware update: give up when the app stops sending, roll back when no app says hello to a new version
 #define OTA_DATA_TIMEOUT_MS 15000
 #define OTA_CONFIRM_TIMEOUT_MS 60000
+// Boot logo: brightness steps of the fade-in, then how long it stays
+#define LOGO_FADE_STEPS 10
+#define LOGO_HOLD_MS 700
+// Press effect: a ring spreading from the touch point over the key picture
+#define PRESS_FX_MS 280
 // Animated GIFs played at the same time on one page
 #define MAX_GIFS 6
 // Folder pages that can be opened inside each other

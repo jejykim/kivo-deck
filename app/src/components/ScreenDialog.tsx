@@ -146,6 +146,10 @@ export function ScreenDialog({ onClose }: { onClose: () => void }) {
           <input type="color" value={screen.pressColor} onChange={(e) => set((s) => { s.pressColor = e.target.value; })} />
         </label>
       </div>
+      <label className="check">
+        <input type="checkbox" checked={screen.pressFx !== false} onChange={(e) => set((s) => { s.pressFx = e.target.checked; })} />
+        누른 자리에서 물결이 퍼지는 효과 (움직이는 이미지 위의 키는 테두리만)
+      </label>
       <p className="muted small">누르는 동안 키의 보이는 영역 안쪽에 테두리를 그려요. 창을 닫으면 "보드에 적용"이 자동으로 실행돼요.</p>
 
       <div className="row">

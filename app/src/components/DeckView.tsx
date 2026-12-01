@@ -51,10 +51,9 @@ export function DeckView({ preset, page, pageIdx }: { preset: Preset; page: Page
       ctx.drawImage(off, 0, 0);
       if (!animated.length) return;
       const frames: (Frames | null)[] = await Promise.all(animated.map((a) => gifFrames(a.mediaId).catch(() => null)));
-      const t0 = performance.now();
       const loop = () => {
         if (stop) return;
-        const t = performance.now() - t0;
+        const t = performance.now();
         animated.forEach((a, i) => {
           const f = frames[i];
           if (!f) return;

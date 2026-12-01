@@ -19,10 +19,11 @@ namespace deck {
   void setNotice(const char *text);  // shown instead of the keys until cleared with nullptr
   void showLayout(JsonArrayConst rects);  // key area test pattern from the app; empty = back to the page
   void stopAnimations();
+  void gifStatus(char *b, size_t n);      // [[frames drawn, first error, file bytes], ...] for "state"
   void drawTile(int page, int key, const uint8_t *jpg, size_t len);  // live key from the app
 
   // inputs (called from main loop)
-  void keyDown(int k);
+  void keyDown(int k, int tx, int ty);   // touch point in screen px (press effect)
   void keyUp(int k);
   void knobTurn(int id, int detents, bool pressed);
   void knobPress(int id, bool down, bool turnedWhilePressed);

@@ -17,7 +17,7 @@ USB CDC 시리얼(115200, 실제 속도는 무관), **한 줄에 JSON 하나**, 
 | `fader` | `id`, `value` 0~1000 | 페이더 위치 (데드밴드 4). 페이더 기능은 앱이 실행 |
 | `act` | `src`("key"/"knob"), `id`, `page`, `kind`, `n` | 앱이 실행해야 하는 동작(`{"a":1}`)이 눌렸음. kind: 키 `tap`/`long`/`dbl`/`off`, 노브 `cw`/`ccw`/`pr`/`pcw`/`pccw`. n = 노브 칸 수 |
 | `page` | `n` | 보드 페이지가 바뀜 |
-| `state` | `faders[2]`, `knobDown[2]`, `key`, `page` | `state` 요청 응답 |
+| `state` | `faders[2]`, `knobDown[2]`, `key`, `page`, `gifs`(지금 페이지의 GIF마다 `[그린 프레임 수, 첫 디코드 오류(0 = 없음), 파일 바이트]`, fw 0.3.5~) | `state` 요청 응답 |
 | `ok` | - | 번들 전송 명령 성공 |
 | `calibrated` | - | 터치 보정 완료 |
 | `pong` | - | `ping` 응답 |
@@ -73,11 +73,11 @@ PC 앱이 "보드에 적용" 때 이 PC의 OS용 프리셋으로 만들어 보�
   }],
   "knobs": [{ "cw": 동작, "ccw": 동작, "pr": 동작, "pcw": 동작, "pccw": 동작 }],
   "rects": [[x, y, w, h], ...15개],
-  "press": [4, 65535]
+  "press": [4, 65535, 1]
 }
 ```
 - `rects`: 키마다 화면에서 보이는 영역(고무판이 가리는 곳 제외). 실시간 키·토글 그림·누름 표시가 여기에 그려짐. 없으면 5×3 격자
-- `press`: 누른 키 테두리 두께(px, 0 = 없음)와 색(RGB565). 보이는 영역 안쪽에 그림
+- `press`: 누른 키 테두리 두께(px, 0 = 없음), 색(RGB565), 물결 효과(1/0, 없으면 1). 테두리는 보이는 영역 안쪽에 그리고, 물결은 누른 점에서 퍼짐(GIF 위의 키는 테두리만)
 - `saver`: 분. 입력이 없으면 화면을 검게 끔(0 = 안 함). 끈 뒤 첫 입력은 깨우기만 함
 - `folder`: 폴더 페이지. 들어갈 때 이전 페이지를 기억하고 `back`으로 돌아감. `next`/`prev`는 폴더를 건너뜀
 - `tg`: 토글 키. 꺼짐에서 누르면 `tap`, 켜짐에서 누르면 `off`(없으면 `tap`)
@@ -111,7 +111,7 @@ PC 앱이 "보드에 적용" 때 이 PC의 OS용 프리셋으로 만들어 보�
 터치 점은 **가장 가까운 키 중심**의 키로 판단해요. 기본 중심은 5×3 격자의 가운데라 격자와 같고, 패널이 군데군데 어긋나 읽히면 앱의 "키별 위치 보정"으로 키마다 잰 중심을 저장해요(NVS `kmap`). `edge`는 가장 가까운 두 중심 사이 경계선까지의 거리예요.
 
 ## 버전 기록
-- v1 (fw 0.3.5): 번들의 `rects`·`press`, `screen.test`, `hello`의 `layout`
+- v1 (fw 0.3.5): 번들의 `rects`·`press`, `screen.test`, `hello`의 `layout`, `state`의 `gifs`. GIF 디코드 오류는 `error`로 한 번 알리고 처음부터 다시 재생
 - v1 (fw 0.3.4): `touch.map`·`touchMap`, `touch.watch`의 `mute`, `hello`의 `kmap`. 키 판단이 격자 → 가장 가까운 키 중심
 - v1 (fw 0.3.3): `touch.set`·`touch.watch`, `hello`의 `touch`, `touchCfg`·`touchRaw`. 누른 키 고정이 기본
 - v1 (fw 0.3.0): `ota.*` 명령과 `hello`의 `ota` 추가

@@ -125,13 +125,15 @@ export interface ScreenLayout {
   adj: { dx: number; dy: number; dw: number; dh: number }[];   // per key fine tuning, px
   pressWidth: number;                                          // pressed key border on the board, 0 = none
   pressColor: string;                                          // "#rrggbb"
+  pressFx?: boolean;                                           // ring spreading from the touch point (default on)
 }
 
 export function defaultScreen(): ScreenLayout {
   return {
-    top: 0, bottom: 0, left: 0, right: 0, gapX: 0, gapY: 0,
+    // the housing and the rubber cover a few px around every key on the assembled deck
+    top: 5, bottom: 5, left: 5, right: 5, gapX: 10, gapY: 10,
     adj: Array.from({ length: KEY_COUNT }, () => ({ dx: 0, dy: 0, dw: 0, dh: 0 })),
-    pressWidth: 4, pressColor: "#ffffff",
+    pressWidth: 4, pressColor: "#ffffff", pressFx: true,
   };
 }
 

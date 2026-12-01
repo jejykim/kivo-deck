@@ -31,8 +31,15 @@ struct Blob {
     len = f.size();
     data = (uint8_t *)heap_caps_malloc(len, MALLOC_CAP_SPIRAM);
     if (!data) { f.close(); len = 0; return false; }
-    f.read(data, len);
+    // a short read would leave garbage at the end (a GIF then stops part way through)
+    size_t got = 0;
+    while (got < len) {
+      int n = f.read(data + got, len - got);
+      if (n <= 0) break;
+      got += n;
+    }
     f.close();
+    if (got != len) { clear(); return false; }
     return true;
   }
 };
@@ -63,9 +70,16 @@ struct Gif {
   Blob file;
   int x = 0, y = 0, w = 0, h = 0;
   uint32_t nextAt = 0;
+  uint32_t frames = 0;     // drawn since the page was shown (reported by "state")
+  int err = 0;             // first decode error
 };
 static Gif gifs[MAX_GIFS];
 static int gifCount = 0;
+
+// Press effect: the key picture is kept in a sprite so a ring can be blended over it
+static LGFX_Sprite fxBase, fxWork;
+static int fxKey = -1, fxCx = 0, fxCy = 0;
+static uint32_t fxStart = 0;
 
 // ------------------------------------------------------------------ geometry (same as app/src/render.ts)
 // The bundle's "rects" give the visible part of each key (the rubber under the keys hides the rest);
@@ -152,7 +166,88 @@ static void gifDraw(GIFDRAW *d) {
   }
 }
 
+// Draws key k the way drawKey does, but into a sprite of the key's size
+static bool renderKeyTo(LGFX_Sprite &s, int k) {
+  int x, y, w, h; keyRect(k, x, y, w, h);
+  if (s.width() != w || s.height() != h) {
+    s.deleteSprite();
+    s.setPsram(true);
+    s.setColorDepth(16);
+    if (!s.createSprite(w, h)) return false;
+  }
+  if (isOn(cur, k) && onTile[k].data) s.drawJpg(onTile[k].data, onTile[k].len, 0, 0, w, h);
+  else if (liveTilePage == cur && liveTile[k].data) s.drawJpg(liveTile[k].data, liveTile[k].len, 0, 0, w, h);
+  else if (pageJpg.data) s.drawJpg(pageJpg.data, pageJpg.len, 0, 0, w, h, x, y);
+  else s.fillSprite(TFT_BLACK);
+  return true;
+}
+
+static bool keyUnderGif(int k) {
+  int x, y, w, h; keyRect(k, x, y, w, h);
+  for (int i = 0; i < gifCount; i++) {
+    const Gif &g = gifs[i];
+    if (x < g.x + g.w && g.x < x + w && y < g.y + g.h && g.y < y + h) return true;
+  }
+  return false;
+}
+
+// One frame of the press effect, p = 0..1: a ring grows from the touch point and fades, the inside
+// is lightly tinted. The pressed border is drawn into the same sprite so nothing flickers.
+static void fxFrame(float p) {
+  int x, y, w, h; keyRect(fxKey, x, y, w, h);
+  uint16_t color = cfg["press"][1] | 0xFFFF;
+  int cr = color >> 11, cg = (color >> 5) & 63, cb = color & 31;
+  int far = max(max(fxCx, w - fxCx), max(fxCy, h - fxCy));
+  float r = p * (far * 1.45f + 8);
+  int in2 = r > 6 ? (int)((r - 6) * (r - 6)) : 0, out2 = (int)((r + 6) * (r + 6));
+  int aRing = (int)((1 - p) * 210), aFill = (int)((1 - p) * (1 - p) * 90);
+  const uint16_t *src = (const uint16_t *)fxBase.getBuffer();
+  uint16_t *dst = (uint16_t *)fxWork.getBuffer();
+  for (int py = 0; py < h; py++) {
+    int dy2 = (py - fxCy) * (py - fxCy);
+    for (int px = 0; px < w; px++, src++, dst++) {
+      int d2 = (px - fxCx) * (px - fxCx) + dy2;
+      int a = d2 > out2 ? 0 : d2 >= in2 ? aRing : aFill;
+      if (!a) { *dst = *src; continue; }
+      uint16_t c = __builtin_bswap16(*src);   // sprite pixels are stored byte-swapped
+      int br = c >> 11, bg = (c >> 5) & 63, bb = c & 31;
+      br += (cr - br) * a >> 8; bg += (cg - bg) * a >> 8; bb += (cb - bb) * a >> 8;
+      *dst = __builtin_bswap16(br << 11 | bg << 5 | bb);
+    }
+  }
+  if (downKey == fxKey) {
+    int width = cfg["press"][0] | 4;
+    for (int i = 0; i < width && 2 * i < min(w, h); i++) fxWork.drawRoundRect(i, i, w - 2 * i, h - 2 * i, 10, color);
+  }
+  fxWork.pushSprite(&lcd, x, y);
+}
+
+static void startPressFx(int k, int tx, int ty) {
+  fxKey = -1;
+  if (!loaded || testOn || !(cfg["press"][2] | 1) || keyUnderGif(k)) return;
+  if (!renderKeyTo(fxBase, k)) return;
+  int x, y, w, h; keyRect(k, x, y, w, h);
+  if (fxWork.width() != w || fxWork.height() != h) {
+    fxWork.deleteSprite();
+    fxWork.setPsram(true);
+    fxWork.setColorDepth(16);
+    if (!fxWork.createSprite(w, h)) return;
+  }
+  fxCx = constrain(tx - x, 0, w - 1);
+  fxCy = constrain(ty - y, 0, h - 1);
+  fxKey = k;
+  fxStart = millis();
+}
+
+void deck::gifStatus(char *b, size_t n) {
+  int o = snprintf(b, n, "[");
+  for (int i = 0; i < gifCount; i++)
+    o += snprintf(b + o, n - o, "%s[%u,%d,%u]", i ? "," : "", (unsigned)gifs[i].frames, gifs[i].err, (unsigned)gifs[i].file.len);
+  snprintf(b + o, n - o, "]");
+}
+
 void deck::stopAnimations() {
+  fxKey = -1;
   for (int i = 0; i < gifCount; i++) {
     if (gifs[i].g) gifs[i].g->close();
     gifs[i].file.clear();
@@ -174,6 +269,7 @@ static void startAnimations() {
     if (!gf.g->open(gf.file.data, gf.file.len, gifDraw)) { gf.file.clear(); continue; }
     gf.x = g["x"]; gf.y = g["y"]; gf.w = g["w"]; gf.h = g["h"];
     gf.nextAt = 0;
+    gf.frames = 0; gf.err = 0;
     gifCount++;
   }
 }
@@ -339,16 +435,17 @@ bool deck::wakeIfSleeping() {
   return true;
 }
 
-void deck::keyDown(int k) {
+void deck::keyDown(int k, int tx, int ty) {
   downKey = k; downAt = millis(); longFired = false;
-  drawPressed(k);
+  drawPressed(k);            // at once; the effect needs a moment to decode the key picture
+  startPressFx(k, tx, ty);
   if (!loaded) hidout::defaultKey(k, true);
 }
 
 void deck::keyUp(int k) {
   if (downKey == k) downKey = -1;
   if (!loaded) { hidout::defaultKey(k, false); drawDefaultKey(k, false); return; }
-  drawKey(k);
+  if (fxKey != k) drawKey(k);   // a running effect redraws the key when it ends
   if (longFired) return;
   JsonObjectConst kc = keyCfg(k);
   if (!kc["dbl"].isNull()) {
@@ -401,11 +498,35 @@ void deck::tick() {
   }
   if (testOn && (int32_t)(now - testUntil) > 0) drawPage();
   if (saverOn) return;
+  if (fxKey >= 0) {
+    float p = (now - fxStart) / (float)PRESS_FX_MS;
+    if (p < 1) fxFrame(p);
+    else {
+      int k = fxKey;
+      fxKey = -1;
+      drawKey(k);
+      if (downKey == k) drawPressed(k);
+    }
+  }
   for (int i = 0; i < gifCount; i++) {
     Gif &gf = gifs[i];
     if (now < gf.nextAt) continue;
     int delayMs = 100;
-    if (gf.g->playFrame(false, &delayMs, &gf) == 0) gf.g->reset();
+    int rc = gf.g->playFrame(false, &delayMs, &gf);
+    if (rc < 0) {
+      // start over instead of freezing on the bad frame; tell the app once
+      if (!gf.err) {
+        gf.err = gf.g->getLastError();
+        char b[96];
+        snprintf(b, sizeof b, "{\"ev\":\"error\",\"msg\":\"gif %d error %d at frame %u\"}", i, gf.err, (unsigned)gf.frames);
+        pc::send(b);
+      }
+      gf.g->reset();
+      delayMs = 100;
+    } else {
+      gf.frames++;
+      if (rc == 0) gf.g->reset();
+    }
     gf.nextAt = now + max(delayMs, 20);
   }
   if (downKey >= 0 && gifCount) drawPressed(downKey);   // keep the border over animated keys
