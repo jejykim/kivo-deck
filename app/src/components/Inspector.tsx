@@ -70,6 +70,19 @@ function KeyInspector({ page, k, os }: { page: Page; k: number; os: OS }) {
             <input type="checkbox" checked={key.toggle} onChange={(e) => setKey((kk) => { kk.toggle = e.target.checked; })} />
             토글 키 (누를 때마다 켜짐 / 꺼짐, 예: 음소거)
           </label>
+          {!key.toggle && (
+            <label className="check">
+              <input type="checkbox" checked={key.status === "claude"} onChange={(e) => setKey((kk) => { kk.status = e.target.checked ? "claude" : undefined; })} />
+              Claude 상태 키 (Claude Code가 일하는 동안 다른 화면)
+            </label>
+          )}
+          {!key.toggle && key.status && (
+            <div className="sub">
+              <span className="small">일하는 중일 때 화면 (쉬는 중 화면은 위 「화면 표시」)</span>
+              <VisualEditor visual={key.onVisual} k={k} target="onVisual" onChange={(v) => setKey((kk) => { kk.onVisual = v; })} />
+              <p className="muted small">Claude Code에 훅을 넣어야 동작해요. 방법은 docs/claude-status.md에 있어요.</p>
+            </div>
+          )}
           {key.toggle && (
             <>
               <ActionSlot label="누르기 (켜짐 → 꺼짐)" accept="key" previewOS={os} value={key.offTap} onChange={(a) => setKey((kk) => { kk.offTap = a; })} hint="비워 두면 같은 동작을 다시 실행해요" />

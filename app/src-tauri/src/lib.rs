@@ -106,6 +106,7 @@ pub fn run() {
             store::write_text_file,
             store::read_text_file,
             system::system_stats,
+            system::claude_status,
             system::foreground_app,
             apps::installed_apps,
             apps::audio_apps,

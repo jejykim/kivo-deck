@@ -181,7 +181,12 @@ function drawMetric(ctx: C2D, r: Rect, v: KeyVisual, live: LiveValues) {
 
 // Visual of a key in the current state (toggle on -> onVisual when it has content)
 export function currentVisual(key: KeyCfg, on: boolean): KeyVisual {
-  return on && key.toggle && key.onVisual.kind !== "none" ? key.onVisual : key.visual;
+  return on && (key.toggle || key.status) && key.onVisual.kind !== "none" ? key.onVisual : key.visual;
+}
+
+// Keys that change picture with a PC status (not toggle keys, and only with an "on" picture)
+export function statusKeys(page: Page): number[] {
+  return page.keys.flatMap((key, k) => (key.status && !key.toggle && key.onVisual.kind !== "none" ? [k] : []));
 }
 
 // The first unsupported action of a key on this OS, as badge text ("Mac 전용" ...)

@@ -49,6 +49,8 @@ export interface KeyCfg {
   double: ActionRef | null;
   toggle: boolean; // two-state key: tap runs `tap` when off, `offTap` when on
   offTap: ActionRef | null;
+  // status key: shows `onVisual` while this is true on the PC ("claude" = Claude Code is working)
+  status?: "claude";
   onVisual: KeyVisual;
   visual: KeyVisual;
 }

@@ -32,6 +32,7 @@ hardware/   PCB 거버·3D 출력·아크릴 파일과 그걸 만든 파이썬 �
 - 납땜 전에는 DevKit의 "USB" 표시 포트(네이티브 USB)로 테스트할 수 있음. 화면·노브 없이도 시리얼 `{"cmd":"hello"}` 응답으로 확인 가능. 이때 페이더 핀이 떠 있어서 `fader` 이벤트가 마구 찍히는 건 정상
 - 페이더는 config.h `FADERS_INSTALLED` 1이 기본. 페이더 없는 보드는 0으로 빌드(떠 있는 핀의 값이 PC 볼륨을 움직임). 지금 보드 두 대는 납땜 방향상 `FADER1_INVERT`·`FADER2_INVERT` 모두 1. 릴리스 펌웨어는 모든 보드가 같은 파일을 받으니 이 값들이 전부에 적용됨
 - 부팅 로고: `logo.cpp`가 `logo_jpg.h`(480×320 JPEG)를 밝기 단계로 다시 그려 페이드인(백라이트 조절이 안 되므로). 로고를 바꾸면 `firmware`에서 `python tools/make_logo.py`(Pillow 필요)로 헤더를 다시 만듦
+- 상태 키: 키 `status: "claude"`면 PC 상태에 따라 `visual`(쉬는 중)·`onVisual`(일하는 중)을 바꿔 보여 줌. Claude Code 훅(`tools/claude-hook.js`) → `~/.claude/kivo-deck/busy/` 파일 → `system.rs` `claude_status` → `status.ts`가 1초마다 보고 보드에 `status` 명령. 번들에는 두 상태의 GIF가 다 들어감(`bundle.ts`). 사용법은 docs/claude-status.md. 마스코트 GIF는 재배포 허가가 없어 저장소에 넣지 않음
 - 누름 효과: 키 그림을 스프라이트에 담아 누른 점에서 퍼지는 고리를 섞어 그림(`deck.cpp` `fxFrame`, 길이 `PRESS_FX_MS`). 앱 "화면 맞춤"에서 끄기·색·테두리 두께
 - GIF가 멈춘다는 신고가 오면 `{"cmd":"state"}`의 `gifs`로 보드에서 프레임이 늘고 있는지부터 확인. 보드 재생은 3 MB 전체 화면 GIF로 40초 이상 확인했고, 영상 → GIF 변환(`media.ts` `seekFrame`)은 프레임이 준비될 때까지 기다림
 - 화면 맞춤: 고무판이 가리는 여백·키 간격·키별 미세 조정은 앱 설정 `settings.screen`(`model.ts` ScreenLayout, 모든 보드 공통). `render.ts` `keyRect`가 이걸 따르고 번들 `rects`로 보드에도 같은 영역을 보냄
@@ -56,6 +57,8 @@ hardware/   PCB 거버·3D 출력·아크릴 파일과 그걸 만든 파이썬 �
 - 화면 그리기는 `render.ts` 하나로 앱 미리보기와 보드 JPEG/GIF를 똑같이 만듦. 영상 → GIF 변환·GIF 디코드는 `media.ts`(gifenc·gifuct-js)
 - Rust: `device.rs`(포트 찾기·번들 전송) `runtime.rs`(act/fader → 실행, 앞 프로그램 감지로 페이지 자동 전환) `actions.rs`(enigo 키 입력·열기) `audio.rs`(Windows Core Audio / Mac osascript) `obs.rs`(obws) `store.rs` `system.rs`(CPU·메모리) `gpu.rs`(GPU별 사용률: Windows PDH "GPU Engine" + DXGI 이름, id = 어댑터 LUID) `apps.rs`(설치된 앱: 시작 메뉴 .lnk와 대상 exe / Mac .app, 지금 소리 나는 앱)
 - 실시간 사용률 키(CPU·메모리·GPU)는 표시 모양 5가지(숫자·원형·반원 게이지·막대·그래프)와 GPU 선택(`gpuId`, 비우면 가장 바쁜 GPU)을 가짐. 앱이 1초마다 타일로 그려 보드에 보냄
+- 키 자리 바꾸기: `DeckView.tsx`에서 키를 0.35초 누르고 있으면 이동 모드, 다른 키에서 떼면 두 `KeyCfg`를 맞바꿈(여러 칸 이미지는 그대로)
+- 설정 저장: 2026-12-17에 부팅 때 자동 실행된 앱이 설정을 못 읽고 하루 종일 저장도 안 된 적이 있음(원인 미확인, 다시 켜니 정상). 그래서 `state.ts`가 읽기를 5번 시도하고, 저장 실패를 로그에 띄우고, 타이머만 믿지 않고 2초 넘게 밀린 저장은 다음 수정 때 바로 씀
 - 창을 닫으면 트레이로 숨음. 로그인 시 자동 실행(`--autostart` 인자, 개발 모드에서는 등록 안 함)
 - 업데이트: `tauri-plugin-updater`가 `github.com/jejykim/kivo-deck` 최신 릴리스의 `latest.json`을 확인. 서명 비밀 키는 `%USERPROFILE%\.tauri\kivo-deck.key`(비밀번호 없음, **절대 커밋 금지**), 공개 키는 tauri.conf.json. GitHub 저장소 Secrets `TAURI_SIGNING_PRIVATE_KEY`에 키 파일 내용을 넣어야 릴리스가 서명됨
 - 새 버전 내기: `app/package.json`·`app/src-tauri/Cargo.toml`·`app/src-tauri/tauri.conf.json`의 version을 같이 올리고 `git tag vX.Y.Z; git push --tags`. 펌웨어를 고쳤으면 `firmware/src/config.h`의 `FW_VERSION`도 올림(릴리스 파일 이름이 이 값을 따름)

@@ -102,6 +102,10 @@ static JsonObjectConst pageCfg(int p) { return cfg["pages"][p]; }
 static JsonObjectConst keyCfg(int k) { return pageCfg(cur)["keys"][k]; }
 static int pageCount() { return loaded ? cfg["pages"].size() : 0; }
 static bool isOn(int p, int k) { return p < (int)toggles.size() && (toggles[p] >> k & 1); }
+// Status keys ("st": id) show their "on" picture while the app says that status is on (bit id)
+static uint8_t statusBits = 0;
+static bool statusOn(int id) { return id > 0 && id < 8 && (statusBits >> id & 1); }
+static bool shownOn(int k) { return isOn(cur, k) || statusOn(keyCfg(k)["st"] | 0); }
 
 // ------------------------------------------------------------------ drawing
 static const uint16_t TILE_COLORS[5] = { 0x2C1B, 0xD1C5, 0x3D2B, 0xE544, 0x8ABA };
@@ -122,7 +126,7 @@ static void drawKey(int k) {
   if (testOn) return;
   if (!loaded) { drawDefaultKey(k, false); return; }
   int x, y, w, h; keyRect(k, x, y, w, h);
-  if (isOn(cur, k)) {
+  if (shownOn(k)) {
     const char *on = keyCfg(k)["on"];
     if (on && !onTile[k].data) onTile[k].load(on);
     if (onTile[k].data) { lcd.drawJpg(onTile[k].data, onTile[k].len, x, y, w, h); return; }
@@ -271,6 +275,8 @@ void deck::stopAnimations() {
 static void startAnimations() {
   for (JsonObjectConst g : pageCfg(cur)["gifs"].as<JsonArrayConst>()) {
     if (gifCount >= MAX_GIFS) break;
+    int st = g["st"] | 0;       // a status key's GIF plays only in its own state
+    if (st && statusOn(st) != ((g["on"] | 0) != 0)) continue;
     Gif &gf = gifs[gifCount];
     if (!gf.g) {
       void *mem = heap_caps_malloc(sizeof(AnimatedGIF), MALLOC_CAP_SPIRAM);
@@ -325,17 +331,34 @@ void deck::drawPage() {
   if (liveTilePage != cur) { for (auto &t : liveTile) t.clear(); liveTilePage = cur; }
   if (pageJpg.load(pageCfg(cur)["img"] | "")) lcd.drawJpg(pageJpg.data, pageJpg.len, 0, 0);
   else lcd.fillScreen(TFT_BLACK);
-  for (int k = 0; k < KEY_COUNT; k++) if (isOn(cur, k) || liveTile[k].data) drawKey(k);
+  for (int k = 0; k < KEY_COUNT; k++) if (shownOn(k) || liveTile[k].data) drawKey(k);
   startAnimations();
 }
 
 void deck::setNotice(const char *text) { notice = text; }
 
+void deck::setStatus(int id, bool on) {
+  if (id <= 0 || id >= 8 || statusOn(id) == on) return;
+  statusBits ^= (1 << id);
+  if (!loaded || saverOn || notice || testOn) return;
+  bool any = false;
+  for (int k = 0; k < KEY_COUNT; k++) any |= (keyCfg(k)["st"] | 0) == id;
+  if (!any) return;
+  // only the status keys change; GIFs start over because the playing set changes
+  stopAnimations();
+  for (int k = 0; k < KEY_COUNT; k++) {
+    if ((keyCfg(k)["st"] | 0) != id) continue;
+    drawKey(k);
+    if (k == downKey) drawPressed(k);
+  }
+  startAnimations();
+}
+
 void deck::drawTile(int p, int k, const uint8_t *jpg, size_t len) {
   if (!loaded || p != cur || k < 0 || k >= KEY_COUNT) return;
   liveTilePage = cur;
   liveTile[k].set(jpg, len);
-  if (!saverOn && !notice && !testOn && !isOn(cur, k)) {
+  if (!saverOn && !notice && !testOn && !shownOn(k)) {
     drawKey(k);
     if (k == downKey) drawPressed(k);
   }

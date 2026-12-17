@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { loadStore, useApp, type DeviceInfo } from "./state";
 import { applyToDevice, scheduleDraft, syncRuntime, useSync } from "./sync";
 import { startLive, timerCommand } from "./live";
+import { startStatus } from "./status";
 import { playSound } from "./media";
 import { Splash } from "./components/Splash";
 import { Header } from "./components/Header";
@@ -53,6 +54,7 @@ export function App() {
       await syncRuntime().catch((e) => useApp.getState().addLog(String(e), "err"));
       syncAutostart();
       startLive();
+      startStatus();
       // keep the logo up for at least 1.6 s
       setTimeout(() => setSplash(false), Math.max(0, 1600 - (Date.now() - t0)));
       checkForUpdate();

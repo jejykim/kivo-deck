@@ -7,7 +7,7 @@ USB CDC 시리얼(115200, 실제 속도는 무관), **한 줄에 JSON 하나**, 
 ## 기기 → 앱 (이벤트)
 | ev | 필드 | 의미 |
 |---|---|---|
-| `hello` | `fw`, `device`(MAC 12자리), `keys`, `knobs`, `faders`, `bundle`(저장된 번들 해시, 없으면 ""), `page`, `ota`(1 = 펌웨어 업데이트 가능, fw 0.3.0~), `touch`(터치 조절 값, fw 0.3.3~), `kmap`(1 = 키별 위치 보정 가능, fw 0.3.4~), `layout`(1 = `screen.test`·`rects`·`press` 지원, fw 0.3.5~) | 연결 확인 응답 |
+| `hello` | `fw`, `device`(MAC 12자리), `keys`, `knobs`, `faders`, `bundle`(저장된 번들 해시, 없으면 ""), `page`, `ota`(1 = 펌웨어 업데이트 가능, fw 0.3.0~), `touch`(터치 조절 값, fw 0.3.3~), `kmap`(1 = 키별 위치 보정 가능, fw 0.3.4~), `layout`(1 = `screen.test`·`rects`·`press` 지원, fw 0.3.5~), `status`(1 = 상태 키 지원, fw 0.3.7~) | 연결 확인 응답 |
 | `touchCfg` | `touch` | `touch.set` 뒤 저장된 터치 조절 값 |
 | `touchMap` | `cx[15]`, `cy[15]`(화면 px) | 키별 중심 위치. `touch.map` 응답 |
 | `touchRaw` | `x`, `y`(화면 px), `z`(압력, 대략 0~60, 뗐으면 0), `key`(그 점의 키, 없으면 -1) | `touch.watch` 중 터치 값 (초당 최대 20번, 뗄 때 한 번) |
@@ -35,6 +35,7 @@ USB CDC 시리얼(115200, 실제 속도는 무관), **한 줄에 JSON 하나**, 
 | `screen.test` | `r`(키 15개의 `[x, y, w, h]`) / `r` 비움 | 앱 "화면 맞춤" 중 보드 화면에 키 영역을 테두리와 번호로 그림 / 원래 페이지로. 3분 뒤 저절로 돌아감 |
 | `touch.map` | 없음 / `cx[15]`, `cy[15]` / `default` 1 | 키별 중심 위치 읽기 / 바꾸고 저장 / 격자로 되돌리기 → `touchMap` |
 | `page` | `n` | 페이지 이동 (앱의 프로그램별 자동 전환) → `page` |
+| `status` | `id`(1 = Claude가 일하는 중), `on`(0/1) | 상태 키의 상태를 바꿈. 번들 키의 `st`가 이 `id`인 키는 `on`일 때 `on` 그림을, 번들 GIF의 `st`가 이 `id`인 것은 `on` 값이 같을 때만 재생. 재시작하면 0으로 돌아감 (fw 0.3.7~) |
 | `tile` | `page`, `key`, `d`(base64 JPEG, 96×107) | 실시간 키(시계·CPU 등) 한 칸 다시 그리기. 그 페이지가 보일 때만 그림 |
 | `bundle.begin` | `hash`, `size`(전체 바이트) | 번들 받기 시작: `/b/` 비움 → `ok` (공간 부족이면 `error`) |
 | `file.open` | `path`(`/b/...`), `size` | 파일 쓰기 시작 → `ok` |
@@ -111,6 +112,7 @@ PC 앱이 "보드에 적용" 때 이 PC의 OS용 프리셋으로 만들어 보�
 터치 점은 **가장 가까운 키 중심**의 키로 판단해요. 기본 중심은 5×3 격자의 가운데라 격자와 같고, 패널이 군데군데 어긋나 읽히면 앱의 "키별 위치 보정"으로 키마다 잰 중심을 저장해요(NVS `kmap`). `edge`는 가장 가까운 두 중심 사이 경계선까지의 거리예요.
 
 ## 버전 기록
+- v1 (fw 0.3.7): `status` 명령, 번들 키의 `st`, 번들 GIF의 `st`·`on`, `hello`의 `status`
 - v1 (fw 0.3.5): 번들의 `rects`·`press`, `screen.test`, `hello`의 `layout`, `state`의 `gifs`. GIF 디코드 오류는 `error`로 한 번 알리고 처음부터 다시 재생
 - v1 (fw 0.3.4): `touch.map`·`touchMap`, `touch.watch`의 `mute`, `hello`의 `kmap`. 키 판단이 격자 → 가장 가까운 키 중심
 - v1 (fw 0.3.3): `touch.set`·`touch.watch`, `hello`의 `touch`, `touchCfg`·`touchRaw`. 누른 키 고정이 기본

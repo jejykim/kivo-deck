@@ -3,14 +3,15 @@
 //  - the runtime table the PC app uses for actions the device hands over ({a:1})
 import { KEY_COUNT, resolvePreset, screenOf, type ActionRef, type OS, type Page, type Preset, type Store } from "./model";
 import { actionHid, actionRun, supported, type Ctx, type DevAction, type Op } from "./catalog";
-import { drawOverlay, keyRect, layoutRect, renderPage, type LiveValues, type Rect } from "./render";
+import { drawOverlay, keyRect, layoutRect, renderPage, statusKeys, type LiveValues, type Rect } from "./render";
 import { encodeGif, gifFrames } from "./media";
 
 export interface DevKey {
   tap: DevAction | null; long: DevAction | null; dbl: DevAction | null;
   tg?: 1; off?: DevAction | null; on?: string;
+  st?: 1;   // status key (1 = Claude is working): shows `on` while the app reports the status
 }
-export interface DevPage { img: string; folder?: 1; keys: DevKey[]; gifs: { f: string; x: number; y: number; w: number; h: number }[]; live: number[] }
+export interface DevPage { img: string; folder?: 1; keys: DevKey[]; gifs: { f: string; x: number; y: number; w: number; h: number; st?: 1; on?: 0 | 1 }[]; live: number[] }
 export interface DevKnob { cw: DevAction | null; ccw: DevAction | null; pr: DevAction | null; pcw: DevAction | null; pccw: DevAction | null }
 export interface DevConfig {
   v: 1; os: OS; saver: number; pages: DevPage[]; knobs: DevKnob[];
@@ -96,6 +97,8 @@ export async function buildBundle(store: Store, os: OS): Promise<Bundle> {
     files.push({ path: img, data: await jpeg(canvas) });
 
     const gifs: DevPage["gifs"] = [];
+    const stKeys = statusKeys(page);
+    const isSt = (a: { keys: number[] }) => a.keys.length === 1 && stKeys.includes(a.keys[0]);
     for (const [gi, a] of animated.entries()) {
       const f = await gifFrames(a.mediaId);
       const path = `/b/p${pi}g${gi}.gif`;
@@ -107,7 +110,21 @@ export async function buildBundle(store: Store, os: OS): Promise<Bundle> {
         }
       });
       files.push({ path, data });
-      gifs.push({ f: path, ...a.rect });
+      gifs.push({ f: path, ...a.rect, ...(isSt(a) ? { st: 1 as const, on: 0 as const } : {}) });
+    }
+    if (stKeys.length) {
+      // the same keys in their "on" state: their GIFs play only while the status is on
+      const onOpts = { ...opts, toggleOn: new Set(stKeys) };
+      const onAnimated = await renderPage(new OffscreenCanvas(480, 320).getContext("2d")!, page, onOpts);
+      for (const a of onAnimated.filter(isSt)) {
+        const f = await gifFrames(a.mediaId);
+        const path = `/b/p${pi}s${a.keys[0]}.gif`;
+        const data = encodeGif(f, a.rect.w, a.rect.h, a.fit, DEVICE_GIF_FRAMES, (g) => {
+          drawOverlay(g as any, { x: 0, y: 0, w: a.rect.w, h: a.rect.h }, page.keys[a.keys[0]], opts, true);
+        });
+        files.push({ path, data });
+        gifs.push({ f: path, ...a.rect, st: 1, on: 1 });
+      }
     }
 
     const keys: DevKey[] = [];
@@ -121,6 +138,11 @@ export async function buildBundle(store: Store, os: OS): Promise<Bundle> {
         const tile = await keyTile(page, k, { cat, live, toggleOn: new Set([k]) });
         const path = `/b/p${pi}k${k}.jpg`;
         files.push({ path, data: tile });
+        dk.on = path;
+      } else if (stKeys.includes(k)) {
+        dk.st = 1;
+        const path = `/b/p${pi}k${k}.jpg`;
+        files.push({ path, data: await keyTile(page, k, { cat, live, toggleOn: new Set([k]) }) });
         dk.on = path;
       }
       keys.push(dk);

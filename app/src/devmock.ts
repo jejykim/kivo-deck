@@ -8,9 +8,10 @@ export function installDevMock() {
   mockIPC((cmd, args: any) => {
     switch (cmd) {
       case "host_os": return "windows";
+      case "claude_status": return !!(window as any).__claudeBusy;   // set it in the console to try status keys
       case "device_status": return {
         connected: true, port: "COM6",
-        hello: { fw: "0.3.4", ota: 1, kmap: 1, layout: 1, bundle: "", touch: { press: 30, release: 60, minZ: 0, edge: 6, slide: 0 } },
+        hello: { fw: "0.3.7", ota: 1, kmap: 1, layout: 1, status: 1, bundle: "", touch: { press: 30, release: 60, minZ: 0, edge: 6, slide: 0 } },
       };
       case "load_store": return store;
       case "save_store": store = args.json; return null;

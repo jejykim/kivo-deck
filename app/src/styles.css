@@ -160,6 +160,8 @@ header.top h1 { font-size: 16px; margin: 0; color: var(--accent-2); }
 .screen .key.can { border-color: rgba(108, 124, 240, 0.45); border-style: dashed; }
 .screen .key.over { border-color: #fff; border-style: solid; background: rgba(108, 124, 240, 0.25); }
 .screen .key.pressed { background: rgba(255, 255, 255, 0.28); }
+.screen .key.moving { border-color: #fff; border-style: dashed; background: rgba(0, 0, 0, 0.45); cursor: grabbing; }
+.screen.moving, .screen.moving .key { cursor: grabbing; }
 .key-flags { position: absolute; left: 3px; top: 1px; font-size: 9px; opacity: 0.8; pointer-events: none; }
 .screen-caption { margin: 0 4px; }
 .ctl { border: 1px solid transparent; border-radius: 10px; padding: 6px; cursor: pointer; color: #e7e8ee; }

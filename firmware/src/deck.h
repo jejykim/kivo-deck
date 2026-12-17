@@ -16,6 +16,7 @@ namespace deck {
   int page();
   void gotoPage(int n, bool fromApp);
   void drawPage();
+  void setStatus(int id, bool on);   // status keys (1 = Claude is working), set by the app
   void setNotice(const char *text);  // shown instead of the keys until cleared with nullptr
   void showLayout(JsonArrayConst rects);  // key area test pattern from the app; empty = back to the page
   void stopAnimations();

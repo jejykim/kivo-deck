@@ -40,11 +40,24 @@ interface AppState {
 }
 
 let saveTimer: number | undefined;
+let pendingSince = 0;   // when the oldest unsaved change was made
+let saveFailed = false;
+function saveNow(store: Store) {
+  pendingSince = 0;
+  invoke("save_store", { json: JSON.stringify(store) })
+    .then(() => { saveFailed = false; })
+    .catch((e) => {
+      // say it once in the log panel: silent failures lose a whole day of edits
+      if (!saveFailed) useApp.getState().addLog(`설정 저장 실패: ${e}`, "err");
+      saveFailed = true;
+    });
+}
 function scheduleSave(store: Store) {
   clearTimeout(saveTimer);
-  saveTimer = window.setTimeout(() => {
-    invoke("save_store", { json: JSON.stringify(store) }).catch((e) => console.error("save failed", e));
-  }, 400);
+  // does not rely on the timer alone: a change waiting for 2 s is written by the next edit
+  if (pendingSince && Date.now() - pendingSince > 2000) { saveNow(store); return; }
+  if (!pendingSince) pendingSince = Date.now();
+  saveTimer = window.setTimeout(() => saveNow(store), 400);
 }
 
 export const useApp = create<AppState>((set, get) => ({
@@ -76,11 +89,24 @@ export const useApp = create<AppState>((set, get) => ({
 export async function loadStore() {
   const hostOS = (await invoke<string>("host_os")) as OS;
   let store: Store | null = null;
-  try {
-    const json = await invoke<string | null>("load_store");
-    if (json) store = JSON.parse(json);
-  } catch (e) {
-    console.error("load failed", e);
+  let failed = "";
+  // a few tries: starting empty by mistake would later overwrite the saved settings
+  for (let i = 0; i < 5 && !store; i++) {
+    try {
+      const json = await invoke<string | null>("load_store");
+      if (json) store = JSON.parse(json);
+      failed = "";
+      if (!json) break;   // no file yet: first run
+    } catch (e) {
+      failed = String(e);
+      await new Promise((r) => setTimeout(r, 400));
+    }
+  }
+  if (failed) {
+    // unreadable file: start empty and say so; the file stays as it is until the first edit
+    useApp.setState({ hostOS, editOS: hostOS, loaded: true });
+    useApp.getState().addLog(`설정 파일을 읽지 못했어요: ${failed}`, "err");
+    return;
   }
   if (!store) {
     store = defaultStore();

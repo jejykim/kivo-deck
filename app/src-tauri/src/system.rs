@@ -20,6 +20,22 @@ pub fn process_name(pid: u32) -> Option<String> {
     }
 }
 
+// True while a Claude Code session is working: its hooks keep one file per session in
+// ~/.claude/kivo-deck/busy and remove it when the turn ends (docs/claude-status.md).
+// Files older than 30 minutes are ignored so a crashed session does not stay "working" forever.
+#[tauri::command]
+pub fn claude_status(app: tauri::AppHandle) -> bool {
+    use tauri::Manager;
+    let Ok(home) = app.path().home_dir() else { return false };
+    let Ok(dir) = std::fs::read_dir(home.join(".claude").join("kivo-deck").join("busy")) else { return false };
+    dir.flatten().any(|e| {
+        e.metadata().and_then(|m| m.modified()).ok()
+            .and_then(|t| t.elapsed().ok())
+            .map(|age| age.as_secs() < 1800)
+            .unwrap_or(false)
+    })
+}
+
 // File name of the program that owns the focused window, e.g. "Photoshop.exe"
 #[cfg(windows)]
 pub fn foreground_process() -> Option<String> {

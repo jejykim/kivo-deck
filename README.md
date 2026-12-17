@@ -33,6 +33,8 @@ Kivo Lab에서 직접 만든 DIY 스트림덱이에요. 4인치 터치 화면 �
 - **키**: 누르기, 길게 누르기, 두 번 누르기, 토글. 글자·이미지·GIF, 영상을 GIF로 변환, 여러 칸에 걸친 이미지
 - **노브·페이더**: 볼륨(시스템·마이크·앱별)과 단축키. 노브는 누른 채 돌리기도 돼요
 - **동작**: 단축키, 문자 입력, 매크로, 미디어 키, 사운드보드, 앱·파일 열기, 페이지와 폴더 이동, 소리 출력 장치 바꾸기(Windows)
+- **Claude 상태 키**: Claude Code가 일하는 동안 키의 그림(GIF)이 바뀌어요. 설정 방법은 [docs/claude-status.md](docs/claude-status.md)
+- **키 자리 바꾸기**: 앱에서 키를 꾹 누른 채 다른 키로 끌면 두 키가 자리를 바꿔요
 - **실시간 키**: 시계, 날짜, CPU, 메모리, GPU, 스톱워치
 - **프로그램별 기능**: Photoshop, Premiere Pro, Figma, OBS, Claude, ChatGPT, DeepSeek 하네스, Steam, Ollama, VS Code, Antigravity, ComfyUI
 - **편의 기능**: 프로그램에 따라 페이지 자동 전환, OS별 프리셋 3칸, 프리셋 내보내기·가져오기, 화면 보호, 로그인 시 자동 실행
