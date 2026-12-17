@@ -140,6 +140,14 @@ fn open(target: &str) -> Result<(), String> {
         if target.starts_with("shell:") {
             return std::process::Command::new("explorer.exe").arg(target).spawn().map(|_| ()).map_err(|e| e.to_string());
         }
+        // "C:\\...\\chrome.exe --profile-directory=Default": a program followed by options
+        if let Some((program, rest)) = split_program(target) {
+            return std::process::Command::new(&program)
+                .raw_arg(rest)
+                .spawn()
+                .map(|_| ())
+                .map_err(|e| format!("{program} 실행 실패: {e}"));
+        }
         // `start` resolves programs, files, folders and URLs the same way Explorer does
         std::process::Command::new("cmd")
             .args(["/C", "start", "", target])
@@ -152,6 +160,24 @@ fn open(target: &str) -> Result<(), String> {
     {
         std::process::Command::new("open").arg(target).spawn().map(|_| ()).map_err(|e| e.to_string())
     }
+}
+
+// Splits "program options" when the whole text is not itself a file, folder or address. The
+// program may be quoted, or unquoted with spaces in its path (the longest part that is a file wins).
+#[cfg(target_os = "windows")]
+fn split_program(target: &str) -> Option<(String, &str)> {
+    let t = target.trim();
+    if t.contains("://") || std::path::Path::new(t).exists() {
+        return None;
+    }
+    if let Some(q) = t.strip_prefix('"') {
+        let end = q.find('"')?;
+        let rest = q[end + 1..].trim();
+        return (!rest.is_empty() && std::path::Path::new(&q[..end]).is_file()).then(|| (q[..end].to_string(), rest));
+    }
+    let mut cuts: Vec<usize> = t.match_indices(' ').map(|(i, _)| i).collect();
+    cuts.reverse();
+    cuts.into_iter().find(|&i| std::path::Path::new(&t[..i]).is_file()).map(|i| (t[..i].to_string(), t[i + 1..].trim()))
 }
 
 fn launch_app(names: &[String]) -> Result<(), String> {
