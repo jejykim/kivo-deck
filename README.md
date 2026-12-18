@@ -6,9 +6,9 @@ Kivo Lab에서 직접 만든 DIY 스트림덱이에요. 4인치 터치 화면 �
 
 | 파일 | 링크 |
 |---|---|
-| Windows 설치 파일 (.exe) | [Kivo.Deck_0.3.8_x64-setup.exe](https://github.com/jejykim/kivo-deck/releases/download/v0.3.8/Kivo.Deck_0.3.8_x64-setup.exe) |
-| Mac 설치 파일 (.dmg, Intel·Apple 칩 공용) | [Kivo.Deck_0.3.8_universal.dmg](https://github.com/jejykim/kivo-deck/releases/download/v0.3.8/Kivo.Deck_0.3.8_universal.dmg) |
-| 보드 펌웨어 (.bin) | [kivo-deck-firmware-0.3.6.bin](https://github.com/jejykim/kivo-deck/releases/download/v0.3.8/kivo-deck-firmware-0.3.6.bin) |
+| Windows 설치 파일 (.exe) | [Kivo.Deck_0.3.9_x64-setup.exe](https://github.com/jejykim/kivo-deck/releases/download/v0.3.9/Kivo.Deck_0.3.9_x64-setup.exe) |
+| Mac 설치 파일 (.dmg, Intel·Apple 칩 공용) | [Kivo.Deck_0.3.9_universal.dmg](https://github.com/jejykim/kivo-deck/releases/download/v0.3.9/Kivo.Deck_0.3.9_universal.dmg) |
+| 보드 펌웨어 (.bin) | [kivo-deck-firmware-0.3.7.bin](https://github.com/jejykim/kivo-deck/releases/download/v0.3.9/kivo-deck-firmware-0.3.6.bin) |
 
 다른 버전은 [릴리스 페이지](https://github.com/jejykim/kivo-deck/releases/latest)에서 받을 수 있어요.
 
