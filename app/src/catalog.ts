@@ -538,6 +538,25 @@ export const APP_PACKS: AppPack[] = [
     ],
   },
   {
+    id: "rdp", name: "원격 데스크톱", icon: "🖥",
+    note: "윈도우의 원격 데스크톱 연결(mstsc)을 열어요. 주소를 넣으면 그 컴퓨터로 바로 연결하고, 비우면 연결 창만 열어요. 윈도우 전용이에요.",
+    actions: [
+      {
+        id: "app.rdp.open", name: "원격 데스크톱 연결", icon: "🖥", category: "앱", app: "rdp", slots: ["key"],
+        params: [
+          { key: "host", label: "컴퓨터 주소", kind: "text", placeholder: "비우면 연결 창만 열어요 (예: 192.168.0.10)" },
+          { key: "full", label: "전체 화면으로 열기", kind: "bool" },
+        ],
+        os: () => ["windows"],
+        run: (p) => {
+          const host = String(p.host ?? "").trim();
+          return { op: "exec", program: "mstsc.exe", args: host ? [`/v:${host}`, ...(p.full ? ["/f"] : [])] : [] };
+        },
+        label: (p) => String(p.host ?? "").trim(),
+      },
+    ],
+  },
+  {
     id: "comfyui", name: "ComfyUI", icon: "🧪",
     note: "단축키는 ComfyUI 화면이 앞에 있을 때, 생성 중지·대기열·VRAM은 ComfyUI 서버에 바로 요청해서 언제든 동작해요.",
     actions: [
