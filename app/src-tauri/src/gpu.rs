@@ -5,7 +5,7 @@ use serde::Serialize;
 
 #[derive(Serialize, Clone)]
 pub struct GpuUsage {
-    pub id: String,   // stable key the key setting stores (Windows: adapter LUID)
+    pub id: String,   // stable key the key setting stores (Windows: adapter name; a LUID changes on every boot)
     pub name: String,
     pub usage: f32,   // 0..100
 }
@@ -22,7 +22,7 @@ mod imp {
     struct Query {
         query: PDH_HQUERY,
         counter: PDH_HCOUNTER,
-        names: HashMap<String, String>,
+        names: Vec<(String, String, String)>, // LUID, stable id, name
     }
     unsafe impl Send for Query {}
 
@@ -32,9 +32,10 @@ mod imp {
         format!("luid_0x{:08X}_0x{:08X}", high as u32, low)
     }
 
-    // LUID -> "NVIDIA GeForce RTX 5090", hardware adapters only
-    fn adapter_names() -> HashMap<String, String> {
-        let mut out = HashMap::new();
+    // (LUID, id, "NVIDIA GeForce RTX 5090"), hardware adapters only. The id is the name,
+    // with " #2" and so on when the PC has the same card more than once
+    fn adapter_names() -> Vec<(String, String, String)> {
+        let mut out: Vec<(String, String, String)> = Vec::new();
         unsafe {
             let Ok(factory) = CreateDXGIFactory1::<IDXGIFactory1>() else { return out };
             let mut i = 0;
@@ -46,7 +47,13 @@ mod imp {
                 }
                 let len = d.Description.iter().position(|&c| c == 0).unwrap_or(d.Description.len());
                 let name = String::from_utf16_lossy(&d.Description[..len]);
-                out.insert(luid_key(d.AdapterLuid.HighPart, d.AdapterLuid.LowPart), name);
+                let luid = luid_key(d.AdapterLuid.HighPart, d.AdapterLuid.LowPart);
+                if out.iter().any(|o| o.0 == luid) {
+                    continue;
+                }
+                let same = out.iter().filter(|o| o.2 == name).count();
+                let id = if same == 0 { name.clone() } else { format!("{name} #{}", same + 1) };
+                out.push((luid, id, name));
             }
         }
         out
@@ -105,9 +112,9 @@ mod imp {
         let mut out: Vec<GpuUsage> = q
             .names
             .iter()
-            .map(|(luid, name)| {
+            .map(|(luid, id, name)| {
                 let usage = sums.get(luid).map(|m| m.values().cloned().fold(0.0, f64::max)).unwrap_or(0.0);
-                GpuUsage { id: luid.clone(), name: name.clone(), usage: usage.clamp(0.0, 100.0) as f32 }
+                GpuUsage { id: id.clone(), name: name.clone(), usage: usage.clamp(0.0, 100.0) as f32 }
             })
             .collect();
         out.sort_by(|a, b| a.name.cmp(&b.name));

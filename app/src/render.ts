@@ -110,7 +110,7 @@ export const METRIC_COLOR: Record<string, string> = { cpu: "#6c7cf0", mem: "#22c
 export function metric(v: KeyVisual, live: LiveValues) {
   const kind = v.live ?? "cpu";
   if (kind === "gpu") {
-    const g = v.gpuId ? live.gpus.find((x) => x.id === v.gpuId) : live.gpus.reduce<GpuInfo | null>((a, b) => (!a || b.usage > a.usage ? b : a), null);
+    const g = v.gpuId && !staleGpu(v.gpuId) ? live.gpus.find((x) => x.id === v.gpuId) : live.gpus.reduce<GpuInfo | null>((a, b) => (!a || b.usage > a.usage ? b : a), null);
     return { label: "GPU", value: g?.usage ?? 0, hist: live.hist[`gpu:${v.gpuId || "auto"}`] ?? [] };
   }
   return { label: METRIC_LABEL[kind], value: kind === "mem" ? live.mem : live.cpu, hist: live.hist[kind] ?? [] };
@@ -301,4 +301,9 @@ export async function renderPage(ctx: C2D, page: Page, o: RenderOpts): Promise<A
     await drawKey(ctx, keyRect(k), key, page, k, o, !!gif && !o.animatedAsStill);
   }
   return animated;
+}
+
+// Before 0.3.10 the GPU choice was saved as an adapter LUID, which Windows changes on every boot
+export function staleGpu(id?: string): boolean {
+  return !!id && id.startsWith("luid_0x");
 }

@@ -55,7 +55,7 @@ hardware/   PCB 거버·3D 출력·아크릴 파일과 그걸 만든 파이썬 �
 - **확실하지 않은 단축키는 넣지 않는다**(공식 문서 없으면 열기·질문 보내기만). 설치된 앱 찾기는 시작 메뉴 .lnk + `Get-StartApps`(Store 앱은 `shell:AppsFolder\AppID`로 엶)
 - 소리 출력/입력 장치 바꾸기는 Windows 전용(`audio_device.rs`, 비공개 IPolicyConfig COM). Mac은 아직 미지원
 - 화면 그리기는 `render.ts` 하나로 앱 미리보기와 보드 JPEG/GIF를 똑같이 만듦. 영상 → GIF 변환·GIF 디코드는 `media.ts`(gifenc·gifuct-js)
-- Rust: `device.rs`(포트 찾기·번들 전송) `runtime.rs`(act/fader → 실행, 앞 프로그램 감지로 페이지 자동 전환) `actions.rs`(enigo 키 입력·열기) `audio.rs`(Windows Core Audio / Mac osascript) `obs.rs`(obws) `store.rs` `system.rs`(CPU·메모리) `gpu.rs`(GPU별 사용률: Windows PDH "GPU Engine" + DXGI 이름, id = 어댑터 LUID) `apps.rs`(설치된 앱: 시작 메뉴 .lnk와 대상 exe / Mac .app, 지금 소리 나는 앱)
+- Rust: `device.rs`(포트 찾기·번들 전송) `runtime.rs`(act/fader → 실행, 앞 프로그램 감지로 페이지 자동 전환) `actions.rs`(enigo 키 입력·열기) `audio.rs`(Windows Core Audio / Mac osascript) `obs.rs`(obws) `store.rs` `system.rs`(CPU·메모리) `gpu.rs`(GPU별 사용률: Windows PDH "GPU Engine" + DXGI 이름, id = 어댑터 이름. LUID는 부팅마다 바뀌어서 쓰지 않음) `apps.rs`(설치된 앱: 시작 메뉴 .lnk와 대상 exe / Mac .app, 지금 소리 나는 앱)
 - 실시간 사용률 키(CPU·메모리·GPU)는 표시 모양 5가지(숫자·원형·반원 게이지·막대·그래프)와 GPU 선택(`gpuId`, 비우면 가장 바쁜 GPU)을 가짐. 앱이 1초마다 타일로 그려 보드에 보냄
 - 키 자리 바꾸기: `DeckView.tsx`에서 키를 0.35초 누르고 있으면 이동 모드, 다른 키에서 떼면 두 `KeyCfg`를 맞바꿈(여러 칸 이미지는 그대로)
 - 설정 저장: 2026-12-17에 부팅 때 자동 실행된 앱이 설정을 못 읽고 하루 종일 저장도 안 된 적이 있음(원인 미확인, 다시 켜니 정상). 그래서 `state.ts`가 읽기를 5번 시도하고, 저장 실패를 로그에 띄우고, 타이머만 믿지 않고 2초 넘게 밀린 저장은 다음 수정 때 바로 씀
